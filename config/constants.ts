@@ -1,0 +1,22 @@
+import { ethers } from "hardhat";
+
+export const DEBUG = false;
+
+export const TITANX_ADDRESS = "0xF19308F923582A6f7c465e5CE7a9Dc1BEC6665B1";
+export const WETH_ADDRESS = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2";
+export const X28_ADDRESS = "0x5c47902c8C80779CB99235E42C354E53F38C3B0d";
+
+export const TITANX_HOLDER = "0x99964dC2D5fb3590ae3F548675C4268F0EC4714A";
+
+export const QUOTER_V3_ADDRESS = "0x61fFE014bA17989E743c5F6cB21bF9697530B21e";
+export const ROUTER_V2_ADDRESS = "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D";
+export const UNISWAP_V2_FACTORY = "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f";
+export const UNISWAP_V3_ROUTER = "0xE592427A0AEce92De3Edee1F18E0157C05861564";
+
+export const POOL_FEE_1PERCENT = 10000;
+
+export const SLIPPAGE = 1;
+
+export const LP_POOL_SIZE = ethers.parseEther("62500000000"); // 62.5 billion
+export const OVER_LIMIT = ethers.parseEther("300000000000");
+export const UNDER_LIMIT = ethers.parseEther("10000000000");
