@@ -10,14 +10,14 @@ const config: HardhatUserConfig = {
                 enabled: true,
                 runs: 200,
             },
-            viaIR: true,
+            // viaIR: true,
         },
     },
     networks: {
         hardhat: {
             forking: {
                 url: `https://mainnet.infura.io/v3/${process.env.INFURA_API_KEY}`,
-                blockNumber: 21164336,
+                blockNumber: 21164335,
             },
             chainId: 1,
             initialBaseFeePerGas: 1235612399,

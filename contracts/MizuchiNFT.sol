@@ -243,7 +243,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     /// @notice Returns if token mint is currently active.
     function isMintActive() public view returns (bool) {
-        return MINT_END > block.timestamp && PROTOCOL_START <= block.timestamp;
+        return MINT_END > block.timestamp && MINT_START <= block.timestamp;
     }
 
     /// @notice Returns the total number of NFTs per tier.

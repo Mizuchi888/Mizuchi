@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.26;
 
-import "../interfaces/ITitanOnBurn.sol";
 import "@openzeppelin/contracts/interfaces/IERC20.sol";
 
 // ===================== Contract Addresses =====================================
@@ -13,8 +12,9 @@ address constant TITANX_WETH_POOL = 0xc45A81BC23A64eA556ab4CdF08A86B61cdcEEA8b;
 address constant TITANX_X28_POOL = 0x99f60479da6A49D55eBA34893958cdAACc710eE9;
 
 // ===================== MINT ===================================================
-uint256 constant PROTOCOL_START = 1731430800;
-uint256 constant MINT_END = PROTOCOL_START + 8 days;
+uint32 constant MINT_START = 1731430800;
+uint32 constant PROTOCOL_START = MINT_START + 1 days;
+uint32 constant MINT_END = PROTOCOL_START + 8 days;
 uint256 constant LP_POOL_SIZE = 62_500_000_000 ether;
 
 uint8 constant MAIN_LP_PERCENT = 40;
@@ -37,6 +37,11 @@ uint256 constant BITMASK_NFT_TIER = (1 << 8) - 1;
 uint256 constant BITPOS_TIMESTAMP = 8;
 uint256 constant BITMASK_TIMESTAMP = (1 << 160) - 1;
 
+// BUY BURN
+uint256 constant STARTING_ALOCATION = 0.08e18;
+uint32 constant INTERVAL_TIME = 5 minutes;
+uint32 constant INTERVALS_PER_DAY = uint32(24 hours / INTERVAL_TIME);
+
 // ===================== UNISWAP Interface ======================================
 address constant UNISWAP_V3_FACTORY = 0x1F98431c8aD98523631AE4a59f267346ea31F984;
 address constant UNISWAP_POS_MANAGER = 0xC36442b4a4522E871399CD717aBDD847Ab11FE88;
@@ -51,4 +56,3 @@ bytes4 constant INTERFACE_ID_ERC165 = 0x01ffc9a7;
 bytes4 constant INTERFACE_ID_ERC20 = type(IERC20).interfaceId;
 bytes4 constant INTERFACE_ID_ERC721 = 0x80ac58cd;
 bytes4 constant INTERFACE_ID_ERC721Metadata = 0x5b5e139f;
-bytes4 constant INTERFACE_ID_ITITANONBURN = type(ITitanOnBurn).interfaceId;
