@@ -136,10 +136,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
     /// @param _mizuchiNft The address of the Mizuchi NFT contract.
     /// @param _mizuchiBuyBurn The address of the Stax Buy & Burn contract.
     /// @dev Can only be set once and can only be called by the owner.
-    function setProtocolAddresses(address _mizuchiNft, address _mizuchiBuyBurn)
-        external
-        onlyOwner
-    {
+    function setProtocolAddresses(address _mizuchiNft, address _mizuchiBuyBurn) external onlyOwner {
         if (MIZUCHI_NFT != address(0)) revert Prohibited();
         if (_mizuchiNft == address(0)) revert ZeroAddress();
         if (_mizuchiBuyBurn == address(0)) revert ZeroAddress();

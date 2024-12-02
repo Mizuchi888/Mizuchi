@@ -291,11 +291,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @param account Owner of token IDs.
     /// @return data Array of packed data for corresponding token IDs.
     /// @dev Returns zero address if not burned.
-    function getPackedTokenData(uint256 tokenId, address account)
-        external
-        view
-        returns (uint256)
-    {
+    function getPackedTokenData(uint256 tokenId, address account) external view returns (uint256) {
         uint256 tokenData = _packedTokenData[tokenId];
         if (ownerOf(tokenId) != account) revert Unauthorized();
         return (tokenData);
@@ -329,10 +325,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     function batchGetTokenData(uint256[] memory tokenIds)
         external
         view
-        returns (
-            uint8[] memory tiers,
-            uint160[] memory mintTs
-        )
+        returns (uint8[] memory tiers, uint160[] memory mintTs)
     {
         tiers = new uint8[](tokenIds.length);
         mintTs = new uint160[](tokenIds.length);
@@ -361,7 +354,6 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         uint256 packedData = _packedTokenData[tokenId];
         return _getMintTime(packedData);
     }
-
 
     function tokenURI(uint256 tokenId) public view virtual override returns (string memory) {
         if (!_exists(tokenId)) revert URIQueryForNonexistentToken();
@@ -405,7 +397,10 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         revert InvalidTier();
     }
 
-    function _addNftsToWyrmhole(uint256[] memory tokenIds) internal returns (uint256 totalPayout, uint256 totalBurnFee) {
+    function _addNftsToWyrmhole(uint256[] memory tokenIds)
+        internal
+        returns (uint256 totalPayout, uint256 totalBurnFee)
+    {
         uint256 amount = tokenIds.length;
         if (amount == 0) revert ZeroInput();
         address caller = msg.sender;
@@ -439,7 +434,10 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         }
     }
 
-    function _removeNftsFromWyrmhole(uint256[] memory tokenIds) internal returns (uint256 totalPrice, uint256 totalBurnFee) {
+    function _removeNftsFromWyrmhole(uint256[] memory tokenIds)
+        internal
+        returns (uint256 totalPrice, uint256 totalBurnFee)
+    {
         uint256 amount = tokenIds.length;
         if (amount == 0) revert ZeroInput();
         address caller = msg.sender;
@@ -520,10 +518,13 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         }
     }
 
-    function _twapCheckExactOutput(address tokenIn, address tokenOut, uint256 maxAmountIn, uint256 amountOut, uint32 deviation)
-        internal
-        view
-    {
+    function _twapCheckExactOutput(
+        address tokenIn,
+        address tokenOut,
+        uint256 maxAmountIn,
+        uint256 amountOut,
+        uint32 deviation
+    ) internal view {
         address poolAddress = IUniswapV3Factory(UNISWAP_V3_FACTORY).getPool(tokenIn, tokenOut, POOL_FEE_1PERCENT);
         uint32 _secondsAgo = secondsAgo;
 

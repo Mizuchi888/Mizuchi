@@ -38,7 +38,9 @@ uint256 constant BITPOS_TIMESTAMP = 8;
 uint256 constant BITMASK_TIMESTAMP = (1 << 160) - 1;
 
 // BUY BURN
-uint256 constant STARTING_ALOCATION = 0.08e18;
+uint16 constant STARTING_ALOCATION = 8_00;
+uint16 constant LP_INJECTION_ALOCATION = 8_00;
+uint16 constant HOARD_ALOCATION = 50_00;
 uint32 constant INTERVAL_TIME = 5 minutes;
 uint32 constant INTERVALS_PER_DAY = uint32(24 hours / INTERVAL_TIME);
 
