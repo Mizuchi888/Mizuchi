@@ -19,11 +19,15 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     address public MIZUCHI_NFT;
     address public MIZUCHI_BUY_BURN;
+    address public MIZUCHI_HOARD;
     address public immutable LGNDX_BUY_BURN;
     address public immutable LP_DEPLOYER;
 
     /// @notice Trading is disabled until LP is created. Enables automatically.
     bool public tradingEnabled;
+
+    /// @notice Trading is disabled until LP is created. Enables automatically.
+    bool public mintFinalized;
 
     /// @notice Total MZI tokens burned to date.
     uint256 public totalBurned;
@@ -34,14 +38,11 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     // ------------------------------- ERRORS ------------------------------ //
 
-    error PresaleInactive();
-    error PresaleInProgress();
+    error MintActive();
     error ZeroAddress();
-    error ZeroInput();
     error Prohibited();
     error Unauthorized();
     error TradingDisabled();
-    error Cooldown();
 
     // ------------------------------ MODIFIERS ---------------------------- //
 
@@ -102,7 +103,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         uint256 availableBalance = x28.balanceOf(address(this));
         uint256 initialPool;
         if (availableBalance < LP_POOL_SIZE) {
-            if (MINT_END > block.timestamp) revert PresaleInProgress();
+            if (MINT_END > block.timestamp) revert MintActive();
             initialPool = availableBalance;
         } else {
             initialPool = LP_POOL_SIZE;
@@ -128,6 +129,15 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
         _enableTrading();
         distribute();
+    }
+
+    function finalizeMint() external onlyOwner {
+        if (block.timestamp < MINT_END) revert MintActive();
+        if (mintFinalized) revert Prohibited();
+        uint256 totalMinted = totalSupply() + totalBurned;
+        uint256 auctionsSeedAmount = _applyPercentage(totalMinted, AUCTIONS_SEED_PERCENT);
+        _mint(MIZUCHI_HOARD, auctionsSeedAmount);
+        mintFinalized = true;
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //

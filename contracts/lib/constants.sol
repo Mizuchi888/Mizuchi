@@ -22,6 +22,7 @@ uint8 constant SECONDARY_LP_PERCENT = 8;
 uint8 constant BUY_BURN_PERCENT = 88;
 uint8 constant LGNDX_BUY_BURN_PERCENT = 4;
 uint8 constant GENESIS_PERCENT = 8;
+uint8 constant AUCTIONS_SEED_PERCENT = 8;
 
 uint8 constant PERCENTAGE_BASE = 100;
 uint16 constant BPS_BASE = 100_00;
