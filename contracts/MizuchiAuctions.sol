@@ -16,7 +16,6 @@ import "./lib/constants.sol";
 /// @title Mizuchi Auctions Contract
 contract MizuchiAuctions is Ownable2Step {
     using SafeERC20 for IERC20;
-    using SafeERC20 for IX28;
 
     // -------------------------- STATE VARIABLES -------------------------- //
 
@@ -25,22 +24,39 @@ contract MizuchiAuctions is Ownable2Step {
         uint128 totalDeposited;
     }
 
+    struct DepositInfo {
+        uint248 amount;
+        bool cooldown;
+    }
+
     address public immutable MIZUCHI;
     address public MIZUCHI_HOARD;
     address public MIZUCHI_BUY_BURN;
+    address public LGNDX_BUY_BURN;
 
-    /// @notice Time used for TWAP calculation
+    /// @notice Time used for TWAP calculation.
     uint32 public secondsAgo = 5 * 60;
+
     /// @notice Allowed deviation of the minAmountOut from historical price.
     uint32 public deviation = 2000;
 
-    mapping(address => mapping(uint32 day => uint256 amount)) public depositOf;
+    /// @notice Total amount of X28 deposited in the auctions.
+    uint256 public totalX28Deposited;
+
+    // /// @notice Stores amount of deposited tokens by user on a specific day.
+    // mapping(address => mapping(uint32 day => uint256 amount)) public depositOf;
+    /// @notice Stores amount of deposited tokens by user on a specific day.
+    mapping(address => mapping(uint32 day => DepositInfo)) public depositOf;
+
+    /// @notice Stores general stats per an auction day.
+    /// @return allocation Amount of MZI tokens allocated for an auction day.
+    /// @return totalDeposited Amount of total X28 tokens deposited in an auction day.
     mapping(uint32 day => DayInfo) public dailyStats;
 
     // ------------------------------- EVENTS ------------------------------ //
 
     event UserDeposit(address indexed user, uint256 indexed amount, uint32 indexed day);
-    event UserClaimed(address indexed user, uint256 indexed voltAmount, uint32 indexed day);
+    event UserClaimed(address indexed user, uint256 indexed amount, uint32 indexed day);
 
     // ------------------------------- ERRORS ------------------------------ //
 
@@ -50,14 +66,8 @@ contract MizuchiAuctions is Ownable2Step {
     error ZeroAddress();
     error ZeroInput();
     error Prohibited();
+    error Cooldown();
     error TWAP();
-
-    // ------------------------------ MODIFIERS ---------------------------- //
-
-    modifier dailyUpdate {
-        _updateAuctionState();
-        _;
-    }
 
     // ----------------------------- CONSTRUCTOR --------------------------- //
 
@@ -68,64 +78,104 @@ contract MizuchiAuctions is Ownable2Step {
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
 
-    function depositX28(uint192 amount) external dailyUpdate {
+    /// @notice Enter todays auction using X28 tokens.
+    /// @param amount Amount of tokens to enter the auction with.
+    function depositX28(uint128 amount) external {
         if (amount == 0) revert ZeroInput();
         uint32 currentDay = _getCurrentDay();
-        DayInfo storage current = dailyStats[currentDay];
+        DayInfo storage current = _getCurrentDayStats();
+        address user = msg.sender;
+        IERC20 x28 = IERC20(X28);
 
-        IERC20(X28).safeTransferFrom(msg.sender, MIZUCHI_BUY_BURN, amount);
-        depositOf[msg.sender][currentDay] += amount;
-        current.totalDeposited += uint128(amount);
-        emit UserDeposit(msg.sender, amount, currentDay);
+        uint256 lgndXBuyBurnAmount = _applyPercentage(amount, LGNDX_BUY_BURN_PERCENT);
+        uint256 genesisAmount = _applyPercentage(amount, GENESIS_PERCENT);
+        uint256 buyBurnAmount = amount - lgndXBuyBurnAmount - genesisAmount;
+        x28.safeTransferFrom(user, MIZUCHI_BUY_BURN, buyBurnAmount);
+        x28.safeTransferFrom(user, LGNDX_BUY_BURN, lgndXBuyBurnAmount);
+        x28.safeTransferFrom(user, owner(), genesisAmount);
+        
+        current.totalDeposited += amount;
+        _writeDepositData(user, amount, currentDay);
+        emit UserDeposit(user, amount, currentDay);
     }
 
-    function depositTitanX(uint192 amount) external dailyUpdate {
+    function _writeDepositData(address account, uint248 amount, uint32 currentDay) internal {
+        DepositInfo storage currentDeposit = depositOf[account][currentDay];
+        currentDeposit.amount += amount;
+        if (block.timestamp > _getRestrictionTime(currentDay)) currentDeposit.cooldown = true;
+        totalX28Deposited += amount;
+    }
+
+    /// @notice Enter todays auction using TitanX tokens.
+    /// @param amount Amount of tokens to enter the auction with.
+    function depositTitanX(uint128 amount) external {
         if (amount == 0) revert ZeroInput();
         uint32 currentDay = _getCurrentDay();
-        DayInfo storage current = dailyStats[currentDay];
+        address user = msg.sender;
+        DayInfo storage current = _getCurrentDayStats();
 
-        IERC20(TITANX).safeTransferFrom(msg.sender, address(this), amount);
+        IERC20(TITANX).safeTransferFrom(user, address(this), amount);
         _transformTitanXtoX28(amount);
-        IERC20(X28).safeTransfer(MIZUCHI_BUY_BURN, amount);
+        _distributeX28(amount);
 
-        depositOf[msg.sender][currentDay] += amount;
-        current.totalDeposited += uint128(amount);
-        emit UserDeposit(msg.sender, amount, currentDay);
+        current.totalDeposited += amount;
+        _writeDepositData(user, amount, currentDay);
+        emit UserDeposit(user, amount, currentDay);
     }
 
-    function depositEth(uint256 minAmountOut, uint256 deadline) external dailyUpdate payable {
+    /// @notice Enter todays auction using ETH.
+    /// @param minAmountOut Minimum amount of TitanX tokens to receive from ETH -> TitanX swap.
+    /// @param deadline Deadline for executing the swap.
+    function depositEth(uint256 minAmountOut, uint256 deadline) external payable {
         if (msg.value == 0) revert ZeroInput();
         uint32 currentDay = _getCurrentDay();
-        DayInfo storage current = dailyStats[currentDay];
+        address user = msg.sender;
+        DayInfo storage current = _getCurrentDayStats();
         
         uint256 amount = _swapETHForTitanX(msg.value, minAmountOut, deadline);
         _transformTitanXtoX28(amount);
-        IERC20(X28).safeTransfer(MIZUCHI_BUY_BURN, amount);
+        _distributeX28(amount);
 
-        depositOf[msg.sender][currentDay] += amount;
         current.totalDeposited += uint128(amount);
+        _writeDepositData(user, uint128(amount), currentDay);
         emit UserDeposit(msg.sender, amount, currentDay);
     }
 
-    function claim(uint32 _day) public {
+    /// @notice Claims MZI received from an auction.
+    /// @param auctionDay The day of the auction.
+    function claim(uint32 auctionDay) public {
+        address user = msg.sender;
         uint32 currentDay = _getCurrentDay();
-        if (_day == currentDay) revert NotAvailable();
+        if (auctionDay >= currentDay) revert NotAvailable();
+        DepositInfo storage deposit = depositOf[user][auctionDay];
+        if (deposit.cooldown && block.timestamp < _getCooldownEnd(auctionDay)) revert Cooldown();
+        uint256 payout = _calculateAuctionPayout(deposit.amount, auctionDay);
+        if (payout == 0) revert NothingToClaim();
+        IERC20(MIZUCHI).safeTransfer(msg.sender, payout);
 
-        uint256 toClaim = amountToClaim(msg.sender, _day);
-
-        if (toClaim == 0) revert NothingToClaim();
-
-        IERC20(MIZUCHI).safeTransfer(msg.sender, toClaim);
-
-        depositOf[msg.sender][_day] = 0;
-        emit UserClaimed(msg.sender, toClaim, _day);
+        deposit.amount = 0;
+        emit UserClaimed(msg.sender, payout, auctionDay);
     }
 
-
-    function batchClaim(uint32[] calldata _days) external {
-        for (uint256 i; i < _days.length; ++i) {
-            claim(_days[i]);
+    /// @notice Claims MZI received from multiple auctions.
+    /// @param auctionDays List of auction days to claim.
+    function batchClaim(uint32[] calldata auctionDays) external {
+        address user = msg.sender;
+        uint32 currentDay = _getCurrentDay();
+        uint256 numAuctions = auctionDays.length;
+        uint256 totalPayout;
+        for (uint256 i; i < numAuctions; ++i) {
+            uint32 auctionDay = auctionDays[i];
+            if (auctionDay >= currentDay) revert NotAvailable();
+            DepositInfo storage deposit = depositOf[user][auctionDay];
+            if (deposit.cooldown && block.timestamp < _getCooldownEnd(auctionDay)) revert Cooldown();
+            uint256 payout = _calculateAuctionPayout(deposit.amount, auctionDay);
+            if (payout == 0) revert NothingToClaim();
+            totalPayout += payout;
+            deposit.amount = 0;
+            emit UserClaimed(msg.sender, payout, auctionDay);
         }
+        IERC20(MIZUCHI).safeTransfer(msg.sender, totalPayout);
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
@@ -147,37 +197,67 @@ contract MizuchiAuctions is Ownable2Step {
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //
 
-    function batchClaimableAmount(address _user, uint32[] calldata _days) public view returns (uint256 toClaim) {
-        for (uint256 i; i < _days.length; ++i) {
-            toClaim += amountToClaim(_user, _days[i]);
-        }
+    /// @notice Returns an amount of MZI tokens claimable by the user for a specific auction day.
+    /// @param account Address of the user.
+    /// @param auctionDay Day of the auction.
+    function getAuctionPayout(address account, uint32 auctionDay) public view returns (uint256) {
+        return _calculateAuctionPayout(depositOf[account][auctionDay].amount, auctionDay);
     }
-    
-    function amountToClaim(address _user, uint32 _day) public view returns (uint256 toClaim) {
-        uint256 depositAmount = depositOf[_user][_day];
-        DayInfo memory stats = dailyStats[_day];
 
-        return (depositAmount * stats.allocation) / stats.totalDeposited;
+    /// @notice Returns total amount of MZI tokens claimable by the user for a list of auction days.
+    /// @param account Address of the user.
+    /// @param auctionDays List of auction days.
+    function batchGetAuctionPayout(address account, uint32[] calldata auctionDays) public view returns (uint256 totalClaim) {
+        for (uint256 i; i < auctionDays.length; ++i) {
+            totalClaim += getAuctionPayout(account, auctionDays[i]);
+        }
     }
 
     // -------------------------- INTERNAL FUNCTIONS ----------------------- //
 
-    function _updateAuctionState() internal {
+    function _getCurrentDayStats() internal returns (DayInfo storage current) {
         if (MINT_END > Time.blockTs()) revert AuctionsInactive();
-        uint32 currentDay = _getCurrentDay();
-        if (dailyStats[currentDay].allocation != 0) return;
+        current = dailyStats[_getCurrentDay()];
+        if (current.allocation != 0) return current;
         uint256 amountForAuction = IMizuchiHoard(MIZUCHI_HOARD).fundAuction();
+        current.allocation = uint128(amountForAuction);
+    }
 
-        dailyStats[currentDay].allocation = uint128(amountForAuction);
+    function _calculateAuctionPayout(uint248 depositAmount, uint32 auctionDay) internal view returns (uint256) {
+        DayInfo memory stats = dailyStats[auctionDay];
+        return (depositAmount * stats.allocation) / stats.totalDeposited;
     }
 
     function _getCurrentDay() internal view returns (uint32) {
         return Time.daysSince(MINT_END) + 1;
     }
 
+    function _getRestrictionTime(uint32 day) internal pure returns (uint256) {
+        return MINT_END + (day * 1 days) - 3601;
+    }
+
+    function _getCooldownEnd(uint32 day) internal pure returns (uint256) {
+        return MINT_END + (day * 1 days) + 3600;
+    }
+
     function _transformTitanXtoX28(uint256 amount) internal {
         IERC20(TITANX).safeIncreaseAllowance(X28, amount);
         IX28(X28).mintX28withTitanX(amount);
+    }
+
+    function _applyPercentage(uint256 amount, uint8 percents) internal pure returns (uint256) {
+        return amount * percents / PERCENTAGE_BASE;
+    }
+
+    function _distributeX28(uint256 amount) internal {
+        uint256 lgndXBuyBurnAmount = _applyPercentage(amount, LGNDX_BUY_BURN_PERCENT);
+        uint256 genesisAmount = _applyPercentage(amount, GENESIS_PERCENT);
+        uint256 buyBurnAmount = amount - lgndXBuyBurnAmount - genesisAmount;
+
+        IERC20 x28 = IERC20(X28);
+        x28.safeTransfer(MIZUCHI_BUY_BURN, buyBurnAmount);
+        x28.safeTransfer(LGNDX_BUY_BURN, lgndXBuyBurnAmount);
+        x28.safeTransfer(owner(), genesisAmount);
     }
 
     function _swapETHForTitanX(uint256 amountIn, uint256 minAmountOut, uint256 deadline) internal returns (uint256) {

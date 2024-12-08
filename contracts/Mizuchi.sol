@@ -26,7 +26,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
     /// @notice Trading is disabled until LP is created. Enables automatically.
     bool public tradingEnabled;
 
-    /// @notice Trading is disabled until LP is created. Enables automatically.
+    /// @notice After LP is deployed and mint is over 8% of the total minted MZI will be additionally minted to Auctions.
     bool public mintFinalized;
 
     /// @notice Total MZI tokens burned to date.
@@ -41,6 +41,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
     error MintActive();
     error ZeroAddress();
     error Prohibited();
+    error NoAllocation();
     error Unauthorized();
     error TradingDisabled();
 
@@ -69,18 +70,26 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         _mint(MIZUCHI_NFT, amount);
     }
 
-    /// @notice Transfers left X28 to Mizuchi Buy, Burn & Recycle contract.
+    /// @notice Transforms TitanX to X28, and distributes X28.
     /// @dev Can only be called when the trading has been enabled.
     function distribute() public {
         if (!tradingEnabled) revert Prohibited();
-        IERC20 x28 = IERC20(X28);
+        IERC20 titanX = IERC20(TITANX);
+        uint256 titanXBalance = titanX.balanceOf(address(this));
+        IX28 x28 = IX28(X28);
+        if (titanXBalance > 0) {
+            titanX.safeIncreaseAllowance(X28, titanXBalance);
+            x28.mintX28withTitanX(titanXBalance);
+        }
         uint256 allocation = x28.balanceOf(address(this));
-        uint256 buyBurnAmount = _applyPercentage(allocation, BUY_BURN_PERCENT);
+        if (allocation == 0) revert NoAllocation();
         uint256 lgndXBuyBurnAmount = _applyPercentage(allocation, LGNDX_BUY_BURN_PERCENT);
         uint256 genesisAmount = _applyPercentage(allocation, GENESIS_PERCENT);
+        uint256 buyBurnAmount = allocation - lgndXBuyBurnAmount - genesisAmount;
         x28.safeTransfer(MIZUCHI_BUY_BURN, buyBurnAmount);
         x28.safeTransfer(LGNDX_BUY_BURN, lgndXBuyBurnAmount);
         x28.safeTransfer(owner(), genesisAmount);
+        emit Distribution();
     }
 
     /// @notice Burns the specified amount of tokens from the user's balance.
@@ -90,7 +99,16 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         _burn(msg.sender, value);
     }
 
-    // --------------------- PRESALE MANAGEMENT FUNCTIONS ------------------ //
+    function finalizeMint() external {
+        if (block.timestamp < MINT_END) revert MintActive();
+        if (!tradingEnabled || mintFinalized) revert Prohibited();
+        uint256 totalMinted = totalSupply() + totalBurned;
+        uint256 auctionsSeedAmount = _applyPercentage(totalMinted, AUCTIONS_SEED_PERCENT);
+        _mint(MIZUCHI_HOARD, auctionsSeedAmount);
+        mintFinalized = true;
+    }
+
+    // ----------------------- MINT MANAGEMENT FUNCTIONS -------------------- //
 
     /// @notice Deploys main LP, distributes the funds, enables trading.
     /// @dev Also transforms TitanX to X28.
@@ -98,8 +116,10 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         IERC20 titanX = IERC20(TITANX);
         IX28 x28 = IX28(X28);
         uint256 titanXBalance = titanX.balanceOf(address(this));
-        titanX.safeIncreaseAllowance(X28, titanXBalance);
-        x28.mintX28withTitanX(titanXBalance);
+        if (titanXBalance > 0) {
+            titanX.safeIncreaseAllowance(X28, titanXBalance);
+            x28.mintX28withTitanX(titanXBalance);
+        }
         uint256 availableBalance = x28.balanceOf(address(this));
         uint256 initialPool;
         if (availableBalance < LP_POOL_SIZE) {
@@ -131,15 +151,6 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         distribute();
     }
 
-    function finalizeMint() external onlyOwner {
-        if (block.timestamp < MINT_END) revert MintActive();
-        if (mintFinalized) revert Prohibited();
-        uint256 totalMinted = totalSupply() + totalBurned;
-        uint256 auctionsSeedAmount = _applyPercentage(totalMinted, AUCTIONS_SEED_PERCENT);
-        _mint(MIZUCHI_HOARD, auctionsSeedAmount);
-        mintFinalized = true;
-    }
-
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
 
     /// @notice Sets the required addresses for the Mizuchi protocol.
@@ -168,7 +179,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     function _update(address from, address to, uint256 amount) internal override {
         if (!tradingEnabled) {
-            if (from == address(this) || from == address(0) || from == MIZUCHI_BUY_BURN) {
+            if (from == address(0) || from == MIZUCHI_BUY_BURN) {
                 super._update(from, to, amount);
             } else {
                 revert TradingDisabled();

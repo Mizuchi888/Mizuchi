@@ -15,8 +15,11 @@ contract MizuchiHoard is Ownable2Step {
     address public immutable MIZUCHI;
     address public immutable MIZUCHI_AUCTIONS;
 
-    uint256 minimumAmount = 100_000_000 ether;
-    uint16 fundingBPS = 8_00;
+    /// @notice Is the admin function of changing daily allocation percentage renounced.
+    bool public allocationChangeRenounced;
+
+    /// @notice Daily auction allocation percentage in basis points applied to MZI balance.
+    uint16 allocationBPS = 8_00;
 
     // ------------------------------- ERRORS ------------------------------ //
 
@@ -37,28 +40,39 @@ contract MizuchiHoard is Ownable2Step {
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
 
+    /// @notice Funds the Auction contract with the daily allocation.
+    /// @dev Can only be called by Auctions contract.
     function fundAuction() external onlyAuction returns (uint256) {
-        IERC20 mzi = IERC20(MIZUCHI);
-        uint256 balance = mzi.balanceOf(address(this));
-        uint256 amount = balance * fundingBPS / BPS_BASE;
-        if (amount < minimumAmount) amount = balance;
+        uint256 amount = getNextAllocation();
         if (amount == 0) revert NoAllocation();
-        mzi.safeTransfer(MIZUCHI_AUCTIONS, amount);
+        IERC20(MIZUCHI).safeTransfer(MIZUCHI_AUCTIONS, amount);
         return amount;
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
 
-    function setMinAmount(uint256 limit) external onlyOwner {
-        minimumAmount = limit;
+    /// @notice Sets the percentage value of the MZI tokens daily allocation for Auctions.
+    /// @param bps Percentage in basis points, applied to MZI balance of the contract.
+    /// @dev Unavailable after renouncing functions.
+    function setAllocation(uint16 bps) external onlyOwner {
+        if (allocationChangeRenounced) revert Prohibited();
+        if (bps < 3_00 || bps > 20_00) revert Prohibited();
+        allocationBPS = bps;
     }
 
-    function setFundingBPS(uint16 bps) external onlyOwner {
-        if (bps > BPS_BASE) revert Prohibited();
-        fundingBPS = bps;
+    /// @notice Renounces the ability of the contract owner to change daily allocation percentage.
+    function renounceAllocationChange() external onlyOwner {
+        allocationChangeRenounced = true;
     }
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //
+
+    /// @notice Returns MZI allocation for next auction.
+    function getNextAllocation() public view returns (uint256) {
+        IERC20 mzi = IERC20(MIZUCHI);
+        uint256 balance = mzi.balanceOf(address(this));
+        return balance * allocationBPS / BPS_BASE;
+    }
 
     // -------------------------- INTERNAL FUNCTIONS ----------------------- //
 }
