@@ -30,6 +30,6 @@ export const MAIN_LP_PERCENT = 40;
 export const SECONDARY_LP_PERCENT = 8;
 export const LGNDX_BUY_BURN_PERCENT = 4;
 export const GENESIS_PERCENT = 8;
-export const AUCTIONS_SEED_PERCENT = 8;
+export const AUCTIONS_SEED_PERCENT = 22;
 
 export const SERPENT_DUE_DEFAULT = 3;
