@@ -30,9 +30,9 @@ contract MizuchiAuctions is Ownable2Step {
     }
 
     address public immutable MIZUCHI;
-    address public MIZUCHI_HOARD;
-    address public MIZUCHI_BUY_BURN;
-    address public LGNDX_BUY_BURN;
+    address public immutable LGNDX_BUY_BURN;
+    address public immutable MIZUCHI_HOARD;
+    address public immutable MIZUCHI_BUY_BURN;
 
     /// @notice Time used for TWAP calculation.
     uint32 public secondsAgo = 5 * 60;
@@ -71,9 +71,16 @@ contract MizuchiAuctions is Ownable2Step {
 
     // ----------------------------- CONSTRUCTOR --------------------------- //
 
-    constructor(address owner, address _mizuchi) Ownable(owner) {
+    constructor(address owner, address _mizuchi, address _mizuchiBuyBurn, address _mizuchiHoard, address _lgndxBuyBurn) Ownable(owner) {
         if (_mizuchi == address(0)) revert ZeroAddress();
+        if (_mizuchiBuyBurn == address(0)) revert ZeroAddress();
+        if (_mizuchiHoard == address(0)) revert ZeroAddress();
+        if (_lgndxBuyBurn == address(0)) revert ZeroAddress();
+
         MIZUCHI = _mizuchi;
+        MIZUCHI_BUY_BURN = _mizuchiBuyBurn;
+        MIZUCHI_HOARD = _mizuchiHoard;
+        LGNDX_BUY_BURN = _lgndxBuyBurn;
     }
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //

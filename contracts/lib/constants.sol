@@ -14,7 +14,7 @@ address constant TITANX_X28_POOL = 0x99f60479da6A49D55eBA34893958cdAACc710eE9;
 // ===================== MINT ===================================================
 uint32 constant MINT_START = 1731430800;
 uint32 constant PROTOCOL_START = MINT_START + 1 days;
-uint32 constant MINT_END = PROTOCOL_START + 8 days;
+uint32 constant MINT_END = MINT_START + 8 days;
 uint256 constant LP_POOL_SIZE = 62_500_000_000 ether;
 
 uint8 constant MAIN_LP_PERCENT = 40;
@@ -27,9 +27,9 @@ uint8 constant PERCENTAGE_BASE = 100;
 uint16 constant BPS_BASE = 100_00;
 
 // ===================== NFT ===================================================
-uint8 constant BURN_FEE_START = 55;
-uint8 constant BURN_FEE_DECREASE = 2;
-uint8 constant BURN_FEE_DEFAULT = 3;
+uint8 constant SERPENT_DUE_START = 55;
+uint8 constant SERPENT_DUE_DECREASE = 2;
+uint8 constant SERPENT_DUE_DEFAULT = 3;
 
 uint256 constant BITPOS_NFT_TIER = 0;
 uint256 constant BITMASK_NFT_TIER = (1 << 8) - 1;

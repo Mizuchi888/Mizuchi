@@ -12,15 +12,24 @@ export const TITANX_HOLDER = "0x99964dC2D5fb3590ae3F548675C4268F0EC4714A";
 
 export const QUOTER_V3_ADDRESS = "0x61fFE014bA17989E743c5F6cB21bF9697530B21e";
 export const ROUTER_V2_ADDRESS = "0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D";
-export const UNISWAP_V2_FACTORY = "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f";
+export const UNISWAP_V3_FACTORY = "0x1F98431c8aD98523631AE4a59f267346ea31F984";
 export const UNISWAP_V3_ROUTER = "0xE592427A0AEce92De3Edee1F18E0157C05861564";
+export const UNISWAP_POS_MANAGER = "0xC36442b4a4522E871399CD717aBDD847Ab11FE88";
 
 export const MINT_START = 1731430800;
-export const PROTOCOL_START = 1731430800 + 86400;
-export const POOL_FEE_1PERCENT = 10000;
+export const DAY = 86400;
+export const PROTOCOL_START = MINT_START + DAY;
+export const MINT_END = MINT_START + 8 * DAY;
 
+export const POOL_FEE_1PERCENT = 10000;
 export const SLIPPAGE = 1;
 
-export const LP_POOL_SIZE = ethers.parseEther("62500000000"); // 62.5 billion
-export const OVER_LIMIT = ethers.parseEther("300000000000");
-export const UNDER_LIMIT = ethers.parseEther("10000000000");
+export const LP_POOL_SIZE = 62_500_000_000n * ethers.WeiPerEther;
+
+export const MAIN_LP_PERCENT = 40;
+export const SECONDARY_LP_PERCENT = 8;
+export const LGNDX_BUY_BURN_PERCENT = 4;
+export const GENESIS_PERCENT = 8;
+export const AUCTIONS_SEED_PERCENT = 8;
+
+export const SERPENT_DUE_DEFAULT = 3;

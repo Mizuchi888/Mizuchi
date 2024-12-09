@@ -1,23 +1,37 @@
 import { loadFixture, time } from "@nomicfoundation/hardhat-toolbox/network-helpers";
 import { ethers } from "hardhat";
-import { MINT_START, PROTOCOL_START, TIME_LIBRARY, TITANX_ADDRESS, TITANX_HOLDER, UNISWAP_V3_ROUTER, WETH_ADDRESS, X28_ADDRESS } from "./constants";
-import { fundWallet } from "./utils";
+import {
+    MINT_END,
+    MINT_START,
+    PROTOCOL_START,
+    TIME_LIBRARY,
+    TITANX_ADDRESS,
+    TITANX_HOLDER,
+    UNISWAP_POS_MANAGER,
+    UNISWAP_V3_FACTORY,
+    UNISWAP_V3_ROUTER,
+    WETH_ADDRESS,
+    X28_ADDRESS,
+} from "./constants";
+import { fundWallet, getDeadline, passDays } from "./utils";
 
 export async function deployFixture() {
-    const [deployer, owner, user, user2, lpDeployer, lpInjector, lgndxBuyBurn, hoard, auctions] = await ethers.getSigners();
+    const [deployer, owner, user, user2, lpDeployer, lpInjector, lgndxBuyBurn] = await ethers.getSigners();
 
     /// Tokens
     const weth = await ethers.getContractAt("IWETH9", WETH_ADDRESS);
-    const titanX = await ethers.getContractAt("ITITANX", TITANX_ADDRESS);
+    const titanX = await ethers.getContractAt("IERC20", TITANX_ADDRESS);
     const x28 = await ethers.getContractAt("IX28", X28_ADDRESS);
 
+    const factoryV3 = await ethers.getContractAt("IUniswapV3Factory", UNISWAP_V3_FACTORY);
     const routerV3 = await ethers.getContractAt("ISwapRouter", UNISWAP_V3_ROUTER);
+    const manager = await ethers.getContractAt("INonfungiblePositionManager", UNISWAP_POS_MANAGER);
 
     const tokenFactory = await ethers.getContractFactory("Mizuchi");
     const token = await tokenFactory.deploy(owner, lgndxBuyBurn, lpDeployer);
 
-    const nftFactory = await ethers.getContractFactory("MizuchiNFT");
-    const nft = await nftFactory.deploy(owner, token, "contractURI", "baseURI");
+    const hoardFactory = await ethers.getContractFactory("MizuchiHoard");
+    const hoard = await hoardFactory.deploy(owner, token);
 
     const buyburnFactory = await ethers.getContractFactory("MizuchiBuyBurn", {
         // libraries: {
@@ -26,11 +40,29 @@ export async function deployFixture() {
     });
     const buyburn = await buyburnFactory.deploy(owner, token, hoard, lpInjector);
 
-    const userTitanXBalance = await fundWallet(titanX, TITANX_HOLDER, user);
+    const nftFactory = await ethers.getContractFactory("MizuchiNFT");
+    const nft = await nftFactory.deploy(owner, token, buyburn, hoard, "contractURI", "baseURI");
+
+    const auctionsFactory = await ethers.getContractFactory("MizuchiAuctions", {
+        libraries: {
+            Time: TIME_LIBRARY,
+        },
+    });
+    const auctions = await auctionsFactory.deploy(owner, token, buyburn, hoard, lgndxBuyBurn);
+
+    const _userTitanXBalance = await fundWallet(titanX, TITANX_HOLDER, user);
+    const userX28Balance = _userTitanXBalance / 2n;
+    const userTitanXBalance = _userTitanXBalance - userX28Balance;
+    await titanX.connect(user).approve(x28, userX28Balance);
+    await x28.connect(user).mintX28withTitanX(userX28Balance);
+
+    await x28.connect(user).approve(nft, ethers.MaxUint256);
+    await titanX.connect(user).approve(nft, ethers.MaxUint256);
 
     return {
         token,
         nft,
+        buyburn,
         lpInjector,
         lgndxBuyBurn,
         hoard,
@@ -43,9 +75,11 @@ export async function deployFixture() {
         lpDeployer,
         user,
         user2,
-        buyburn,
         routerV3,
+        factoryV3,
+        manager,
         userTitanXBalance,
+        userX28Balance,
     };
 }
 
@@ -53,10 +87,71 @@ export async function deployFixture() {
 
 export async function mintStartFixture() {
     const data = await loadFixture(deployFixture);
-
+    const { token, owner, nft, hoard, buyburn } = data;
+    await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard);
     await time.increaseTo(MINT_START);
 
     return data;
+}
+
+export async function lpRequirementMintedX28() {
+    const data = await loadFixture(mintStartFixture);
+    const { user, nft } = data;
+    await nft.connect(user).mintWithX28([8, 8, 8, 8, 5, 5, 4]);
+
+    return { ...data };
+}
+
+export async function lpRequirementMintedTitanX() {
+    const data = await loadFixture(mintStartFixture);
+    const { user, nft } = data;
+    await nft.connect(user).mintWithTitanX([8, 8, 8, 8, 5, 5, 4]);
+
+    return { ...data };
+}
+
+export async function halfNftsMinted() {
+    const data = await loadFixture(mintStartFixture);
+    const { user, nft } = data;
+    await nft.connect(user).mintWithTitanX(Array(3).fill(8));
+
+    return { ...data };
+}
+
+export async function nftsMinted() {
+    const data = await loadFixture(mintStartFixture);
+    const { user, nft } = data;
+    await nft.connect(user).mintWithX28(Array(3).fill(8));
+    const mintTimestamp = await time.latest();
+    await nft.connect(user).mintWithTitanX(Array(3).fill(8));
+    await nft.connect(user).mintWithTitanX([1]);
+
+    return { ...data, mintTimestamp };
+}
+
+export async function lpDeployedFixture() {
+    const data = await loadFixture(nftsMinted);
+    const { owner, token } = data;
+    await token.connect(owner).deployLP(await getDeadline());
+
+    return { ...data };
+}
+
+export async function withdrawalsFixture() {
+    const data = await loadFixture(lpDeployedFixture);
+    const { owner, token, nft, user, user2 } = data;
+    await nft.connect(user).setApprovalForAll(nft, true);
+    const totalSupply = await nft.totalSupply();
+    await passDays(2);
+    const avaialbleNfts = [1, 2, 3, 4, 5, 6, Number(totalSupply)];
+    const tier1Nft = Number(totalSupply);
+    await nft.connect(user).deposit(avaialbleNfts);
+    await token.connect(user).transfer(user2, await token.balanceOf(user));
+    await token.connect(user2).approve(nft, ethers.MaxUint256);
+
+    await time.increaseTo(MINT_END);
+
+    return { ...data, avaialbleNfts, tier1Nft };
 }
 
 export async function protocolStartFixture() {

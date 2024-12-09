@@ -13,7 +13,7 @@ contract MizuchiHoard is Ownable2Step {
     // -------------------------- STATE VARIABLES -------------------------- //
 
     address public immutable MIZUCHI;
-    address public immutable MIZUCHI_AUCTIONS;
+    address public MIZUCHI_AUCTIONS;
 
     /// @notice Is the admin function of changing daily allocation percentage renounced.
     bool public allocationChangeRenounced;
@@ -36,7 +36,7 @@ contract MizuchiHoard is Ownable2Step {
 
     // ----------------------------- CONSTRUCTOR --------------------------- //
 
-    constructor(address owner, address _mizuchi, address _mizuchiAuctions) Ownable(owner) {} 
+    constructor(address owner, address _mizuchi) Ownable(owner) {} 
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
 
@@ -50,6 +50,13 @@ contract MizuchiHoard is Ownable2Step {
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
+
+    /// @notice Sets the Mizuchi Auctions contract address.
+    /// @dev Can only be called by owner once.
+    function setAuctionsAddress(address _mizuchiAuctions) external onlyOwner {
+        if (MIZUCHI_AUCTIONS != address(0) || _mizuchiAuctions == address(0)) revert Prohibited();
+        MIZUCHI_AUCTIONS = _mizuchiAuctions;
+    }
 
     /// @notice Sets the percentage value of the MZI tokens daily allocation for Auctions.
     /// @param bps Percentage in basis points, applied to MZI balance of the contract.

@@ -9,12 +9,15 @@ import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "@uniswap/v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol";
 import "@uniswap/v3-periphery/contracts/interfaces/ISwapRouter.sol";
 import "@uniswap/v3-core/contracts/interfaces/IUniswapV3Pool.sol";
+import "@uniswap/v3-core/contracts/interfaces/IUniswapV3Factory.sol";
 import "./interfaces/IERC20Burnable.sol";
 import "./interfaces/IX28.sol";
 import "./lib/OracleLibrary.sol";
 import "./lib/TickMath.sol";
 import "./lib/Time.sol";
 import "./lib/constants.sol";
+
+import "hardhat/console.sol";
 
 /// @title Mizuchi Buy, Burn & Fuel Contract
 contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
@@ -152,7 +155,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
 
     function deployLP(uint256 initialLiquidityAmount, uint256 deadline) external onlyToken {
         (address token0, address token1) = _getPoolConfig();
-        _createPool(token0, token1, initialLiquidityAmount);
+        _createPool(token0, token1);
         _mintInitialPosition(token0, token1, initialLiquidityAmount, deadline);
     }
 
@@ -292,12 +295,13 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         }
     }
 
-    function _createPool(address token0, address token1, uint256 initialLiquidityAmount) internal onlyToken {
+    function _createPool(address token0, address token1) internal onlyToken {
         INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
-        IERC20(X28).safeIncreaseAllowance(UNISWAP_POS_MANAGER, initialLiquidityAmount);
-        IERC20(MIZUCHI).safeIncreaseAllowance(UNISWAP_POS_MANAGER, initialLiquidityAmount);
-        address poolAddress =
-            manager.createAndInitializePoolIfNecessary(token0, token1, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+        address poolAddress = IUniswapV3Factory(UNISWAP_V3_FACTORY).getPool(token0, token1, POOL_FEE_1PERCENT);
+
+        if (poolAddress == address(0)) {
+            poolAddress = manager.createAndInitializePoolIfNecessary(token0, token1, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+        }
 
         X28_MIZUCHI_LP = poolAddress;
         IUniswapV3Pool(poolAddress).increaseObservationCardinalityNext(100);
@@ -306,6 +310,8 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     function _mintInitialPosition(address token0, address token1, uint256 initialLiquidityAmount, uint256 deadline)
         private
     {
+        IERC20(X28).safeIncreaseAllowance(UNISWAP_POS_MANAGER, initialLiquidityAmount);
+        IERC20(MIZUCHI).safeIncreaseAllowance(UNISWAP_POS_MANAGER, initialLiquidityAmount);
         INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
 
         INonfungiblePositionManager.MintParams memory params = INonfungiblePositionManager.MintParams({

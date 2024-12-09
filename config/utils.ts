@@ -1,6 +1,6 @@
 import quoterV2Abi from "@uniswap/v3-periphery/artifacts/contracts/interfaces/IQuoterV2.sol/IQuoterV2.json";
 import { time } from "@nomicfoundation/hardhat-toolbox/network-helpers";
-import { ethers } from "hardhat";
+import { ethers, network } from "hardhat";
 import { QUOTER_V3_ADDRESS, POOL_FEE_1PERCENT, SLIPPAGE, DEBUG } from "./constants";
 
 export function getTotalPrice(tiers: number[]) {
@@ -15,24 +15,33 @@ export function getTotalPrice(tiers: number[]) {
 function getTierPrice(tier: number): bigint {
     switch (tier) {
         case 1:
-            return ethers.parseEther("10000000");
+            return 10_000_000n * ethers.WeiPerEther;
         case 2:
-            return ethers.parseEther("50000000");
+            return 50_000_000n * ethers.WeiPerEther;
         case 3:
-            return ethers.parseEther("100000000");
+            return 100_000_000n * ethers.WeiPerEther;
         case 4:
-            return ethers.parseEther("500000000");
+            return 500_000_000n * ethers.WeiPerEther;
         case 5:
-            return ethers.parseEther("1000000000");
+            return 1_000_000_000n * ethers.WeiPerEther;
         case 6:
-            return ethers.parseEther("5000000000");
+            return 5_000_000_000n * ethers.WeiPerEther;
         case 7:
-            return ethers.parseEther("10000000000");
+            return 10_000_000_000n * ethers.WeiPerEther;
         case 8:
-            return ethers.parseEther("15000000000");
+            return 15_000_000_000n * ethers.WeiPerEther;
         default:
             throw new Error("Invalid tier");
     }
+}
+
+export async function makeSnapshot() {
+    return await network.provider.send("evm_snapshot");
+}
+
+export async function revertSnaphsot(snaphot: any) {
+    await network.provider.send("evm_revert", [snaphot]);
+    return makeSnapshot();
 }
 
 export function generateSequence(num: number, start: number = 1) {

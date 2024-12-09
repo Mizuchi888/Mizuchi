@@ -112,7 +112,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     /// @notice Deploys main LP, distributes the funds, enables trading.
     /// @dev Also transforms TitanX to X28.
-    function deployLP() external onlyOwner {
+    function deployLP(uint256 deadline) external onlyOwner {
         IERC20 titanX = IERC20(TITANX);
         IX28 x28 = IX28(X28);
         uint256 titanXBalance = titanX.balanceOf(address(this));
@@ -137,7 +137,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         // deploy main pool
         _mint(MIZUCHI_BUY_BURN, mainLpPool);
         x28.safeTransfer(MIZUCHI_BUY_BURN, mainLpPool);
-        IMizuchiBuyBurn(MIZUCHI_BUY_BURN).createPool(mainLpPool);
+        IMizuchiBuyBurn(MIZUCHI_BUY_BURN).deployLP(mainLpPool, deadline);
 
         // send funds for secondary pools
         _mint(LP_DEPLOYER, mainLpPool + secondaryLpPool);
@@ -148,20 +148,22 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         x28.safeTransfer(LGNDX_BUY_BURN, lgndXBuyBurnAmount);
 
         _enableTrading();
-        distribute();
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
 
     /// @notice Sets the required addresses for the Mizuchi protocol.
     /// @param _mizuchiNft The address of the Mizuchi NFT contract.
-    /// @param _mizuchiBuyBurn The address of the Stax Buy & Burn contract.
+    /// @param _mizuchiBuyBurn The address of the Mizuchi Buy, Burn & Fuel contract.
+    /// @param _mizuchiBuyBurn The address of the Mizuchi's Hoard contract.
     /// @dev Can only be set once and can only be called by the owner.
-    function setProtocolAddresses(address _mizuchiNft, address _mizuchiBuyBurn) external onlyOwner {
+    function setProtocolAddresses(address _mizuchiNft, address _mizuchiBuyBurn, address _mizuchiHoard) external onlyOwner {
         if (MIZUCHI_NFT != address(0)) revert Prohibited();
         if (_mizuchiNft == address(0)) revert ZeroAddress();
+        if (_mizuchiHoard == address(0)) revert ZeroAddress();
         if (_mizuchiBuyBurn == address(0)) revert ZeroAddress();
         MIZUCHI_NFT = _mizuchiNft;
+        MIZUCHI_HOARD = _mizuchiHoard;
         MIZUCHI_BUY_BURN = _mizuchiBuyBurn;
     }
 
