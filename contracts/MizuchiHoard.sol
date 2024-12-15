@@ -80,6 +80,4 @@ contract MizuchiHoard is Ownable2Step {
         uint256 balance = mzi.balanceOf(address(this));
         return balance * allocationBPS / BPS_BASE;
     }
-
-    // -------------------------- INTERNAL FUNCTIONS ----------------------- //
 }

@@ -14,11 +14,15 @@ import {
     X28_ADDRESS,
     STARTING_ALOCATION,
     LP_INJECTION_ALOCATION,
+    POOL_FEE_1PERCENT,
+    INITIAL_SQRT_PRICE,
+    MIN_TICK,
+    MAX_TICK,
 } from "./constants";
 import { applyBPS, applySlippage, fundWallet, getDeadline, getQuoteExactInputSingle, passDays } from "./utils";
 
 export async function deployFixture() {
-    const [deployer, owner, user, user2, lpDeployer, lpInjector, lgndxBuyBurn] = await ethers.getSigners();
+    const [deployer, owner, user, user2, lpDeployer, lgndxBuyBurn] = await ethers.getSigners();
 
     /// Tokens
     const weth = await ethers.getContractAt("IWETH9", WETH_ADDRESS);
@@ -34,6 +38,9 @@ export async function deployFixture() {
 
     const hoardFactory = await ethers.getContractFactory("MizuchiHoard");
     const hoard = await hoardFactory.deploy(owner, token);
+
+    const lpInjectorFactory = await ethers.getContractFactory("MizuchiInjector");
+    const lpInjector = await lpInjectorFactory.deploy(owner, token);
 
     const buyburnFactory = await ethers.getContractFactory("MizuchiBuyBurn", {
         // libraries: {
@@ -186,4 +193,51 @@ export async function feeCollectionBuyBurnFixture() {
 
     await buyburn.connect(user).buyAndBurn(minAmountOut, await getDeadline());
     return { ...data };
+}
+
+export async function lpInjectorFixture() {
+    const data = await loadFixture(lpDeployedFixture);
+    const { lpInjector, lpDeployer, titanX, x28, token, manager, owner, user, factoryV3 } = data;
+
+    const amount = 25_000_000_000n * ethers.WeiPerEther;
+    await titanX.connect(user).transfer(lpDeployer, amount);
+    /// TITANX MZI PAIR
+    await titanX.connect(lpDeployer).approve(manager, amount);
+    await token.connect(lpDeployer).approve(manager, amount);
+
+    await manager.connect(lpDeployer).createAndInitializePoolIfNecessary(token, titanX, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+    await manager.connect(lpDeployer).mint({
+        token0: token,
+        token1: titanX,
+        fee: POOL_FEE_1PERCENT,
+        tickLower: MIN_TICK,
+        tickUpper: MAX_TICK,
+        amount0Desired: amount,
+        amount1Desired: amount,
+        amount0Min: amount,
+        amount1Min: amount,
+        recipient: lpDeployer,
+        deadline: await getDeadline(),
+    });
+    const x28MizuchiLp = await factoryV3.getPool(x28, token, POOL_FEE_1PERCENT);
+    const titanXMizuchiLp = await factoryV3.getPool(titanX, token, POOL_FEE_1PERCENT);
+    const lpTokenId = await manager.tokenOfOwnerByIndex(lpDeployer, 0);
+    await manager.connect(lpDeployer).approve(lpInjector, lpTokenId);
+    await lpInjector.connect(owner).enableInjector(x28MizuchiLp, titanXMizuchiLp, lpTokenId);
+    return { ...data, titanXMizuchiLp };
+}
+
+export async function lpInjectorFundedFixture() {
+    const data = await loadFixture(lpInjectorFixture);
+    const { titanX, user, x28, lpInjector, owner } = data;
+
+    const balance = 10_000_000_000n * ethers.WeiPerEther;
+    await titanX.connect(user).approve(x28, ethers.MaxUint256);
+    await x28.connect(user).mintX28withTitanX(balance);
+    await x28.connect(user).transfer(lpInjector, balance);
+    const incentiveFeeBPS = await lpInjector.incentiveFeeBPS();
+    const capPerCall = await lpInjector.capPerCall();
+    const interval = await lpInjector.interval();
+
+    return { ...data, balance, incentiveFeeBPS, capPerCall, interval };
 }

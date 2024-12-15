@@ -144,3 +144,58 @@ export function formatTokenString(value_: string | bigint) {
     if (formattedDecimal === ".000") formattedDecimal = "";
     return formattedWhole + formattedDecimal;
 }
+
+export async function calculateOptimalLiquidityFromPool(
+    mziBalance: bigint,
+    mziAddress: string,
+    titanxBalance: bigint,
+    titanxAddress: string,
+    poolAddress: string
+): Promise<{ amountDesiredMzi: bigint; amountDesiredTitanX: bigint }> {
+    const poolContract = await ethers.getContractAt("IUniswapV3Pool", poolAddress);
+
+    // Fetch token0 and token1 from the pool
+    const token0 = await poolContract.token0();
+    const token1 = await poolContract.token1();
+
+    // Determine if MZI is token0 or token1
+    const isMziToken0 = token0.toLowerCase() === mziAddress.toLowerCase();
+
+    // Fetch the current sqrtPriceX96 from the pool
+    const slot0 = await poolContract.slot0();
+    const sqrtPriceX96 = slot0[0]; // Extract sqrtPriceX96 as bigint
+
+    // Calculate current price: token1 per token0
+    const priceMultiplier = 2n ** 96n;
+
+    // Assign balances based on token order
+    let token0Balance: bigint, token1Balance: bigint;
+    if (isMziToken0) {
+        token0Balance = mziBalance;
+        token1Balance = titanxBalance;
+    } else {
+        token0Balance = titanxBalance;
+        token1Balance = mziBalance;
+    }
+
+    // Calculate the maximum usable amounts based on the price ratio
+    const maxToken0 = (token1Balance * priceMultiplier) / sqrtPriceX96; // Max token0 needed to match token1 balance
+    const maxToken1 = (token0Balance * sqrtPriceX96) / priceMultiplier; // Max token1 needed to match token0 balance
+
+    let amountDesiredToken0: bigint, amountDesiredToken1: bigint;
+
+    if (maxToken0 <= token0Balance) {
+        // token1 is the limiting factor
+        amountDesiredToken0 = maxToken0; // Use all matching token0
+        amountDesiredToken1 = token1Balance; // Use all token1
+    } else {
+        // token0 is the limiting factor
+        amountDesiredToken0 = token0Balance; // Use all token0
+        amountDesiredToken1 = maxToken1; // Use matching token1
+    }
+
+    // Return the values assigned back to the respective tokens
+    return isMziToken0
+        ? { amountDesiredMzi: amountDesiredToken0, amountDesiredTitanX: amountDesiredToken1 }
+        : { amountDesiredMzi: amountDesiredToken1, amountDesiredTitanX: amountDesiredToken0 };
+}

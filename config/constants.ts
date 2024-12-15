@@ -22,6 +22,9 @@ export const DAY_TWO_START = MINT_START + DAY;
 export const MINT_END = MINT_START + 8 * DAY;
 
 export const POOL_FEE_1PERCENT = 10000;
+export const INITIAL_SQRT_PRICE = 79228162514264337593543950336n;
+export const MIN_TICK = -887200;
+export const MAX_TICK = 887200;
 export const SLIPPAGE = 1;
 
 export const LP_POOL_SIZE = 62_500_000_000n * ethers.WeiPerEther;

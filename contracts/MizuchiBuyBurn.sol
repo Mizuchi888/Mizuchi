@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: UNLICENSED
 pragma solidity ^0.8.26;
 
-import "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import "@openzeppelin/contracts/interfaces/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC721/utils/ERC721Holder.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
@@ -359,8 +358,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
             sqrtPriceLimitX96: 0
         });
         IERC20(X28).safeIncreaseAllowance(UNISWAP_V3_ROUTER, amountIn);
-        uint256 amountOut = ISwapRouter(UNISWAP_V3_ROUTER).exactInputSingle(params);
-        return amountOut;
+        return ISwapRouter(UNISWAP_V3_ROUTER).exactInputSingle(params);
     }
 
     function _twapCheck(address tokenIn, address tokenOut, uint256 amountIn, uint256 minAmountOut) internal view {
