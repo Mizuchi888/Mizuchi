@@ -12,8 +12,10 @@ import {
     UNISWAP_V3_ROUTER,
     WETH_ADDRESS,
     X28_ADDRESS,
+    STARTING_ALOCATION,
+    LP_INJECTION_ALOCATION,
 } from "./constants";
-import { fundWallet, getDeadline, passDays } from "./utils";
+import { applyBPS, applySlippage, fundWallet, getDeadline, getQuoteExactInputSingle, passDays } from "./utils";
 
 export async function deployFixture() {
     const [deployer, owner, user, user2, lpDeployer, lpInjector, lgndxBuyBurn] = await ethers.getSigners();
@@ -165,4 +167,23 @@ export async function protocolBuyBurnStartFixture() {
     await time.increaseTo(DAY_TWO_START);
 
     return { ...data, balance, incentiveFeeBPS };
+}
+
+export async function feeCollectionBuyBurnFixture() {
+    const data = await loadFixture(protocolBuyBurnStartFixture);
+    const { token, user, buyburn, balance, incentiveFeeBPS } = data;
+
+    await time.increaseTo(DAY_TWO_START + 86399 * 2);
+    const day2Allocation = (applyBPS(balance, STARTING_ALOCATION) / 288n) * 288n;
+    const day3Balance = balance - day2Allocation;
+    const day3Allocation = (applyBPS(day3Balance, STARTING_ALOCATION) / 288n) * 288n;
+    const allocation = day2Allocation + day3Allocation;
+    const incentive = applyBPS(allocation, incentiveFeeBPS);
+    const injectionAllocation = applyBPS(allocation, LP_INJECTION_ALOCATION);
+    const swapAmount = allocation - incentive - injectionAllocation;
+    const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
+    const minAmountOut = applySlippage(amountOut);
+
+    await buyburn.connect(user).buyAndBurn(minAmountOut, await getDeadline());
+    return { ...data };
 }

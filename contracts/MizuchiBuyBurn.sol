@@ -17,8 +17,6 @@ import "./lib/TickMath.sol";
 import "./lib/Time.sol";
 import "./lib/constants.sol";
 
-import "hardhat/console.sol";
-
 /// @title Mizuchi Buy, Burn & Fuel Contract
 contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     using SafeERC20 for IERC20;
@@ -102,6 +100,9 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
 
+    /// @notice Swaps X28 to MZI, sends X28 to Mizuchi Injector, sends MZI to Mizuchi's Hoard, and burns the rest.
+    /// @param minAmountOutMzi Minimum amount of MZI tokens to receive from X28 -> MZI swap.
+    /// @param deadline Deadline in seconds to perform a swap.
     function buyAndBurn(uint256 minAmountOutMzi, uint256 deadline) external onlyEOA {
         (uint256 allocation, uint32 currentIntervalEnd) = _getAndUpdateStateIfNeeded(Time.blockTs());
 
@@ -128,12 +129,14 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         emit BuyAndBurn();
     }
 
+    /// @notice Burns all MZI tokens held by the contract.
     function burnMzi() public {
         IERC20Burnable mzi = IERC20Burnable(MIZUCHI);
         uint256 balance = mzi.balanceOf(address(this));
         mzi.burn(balance);
     }
 
+    /// @notice Collects fees from the LP pool, send MZI tokens to Mizuchi's Hoard.
     function collectFees() external {
         (address token0,) = _getPoolConfig();
         (uint256 amount0, uint256 amount1) = _collectFees();
@@ -153,6 +156,8 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         emit FeesCollected(x28Amount, mziAmount);
     }
 
+    /// @notice Deploys the MZI/X28 LP.
+    /// @dev Can only be called by Mizuchi contract.
     function deployLP(uint256 initialLiquidityAmount, uint256 deadline) external onlyToken {
         (address token0, address token1) = _getPoolConfig();
         _createPool(token0, token1);
@@ -202,23 +207,23 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     function calculateCurrentInterval(uint32 currentTime, uint256 currentBalance) public view returns (uint256 currentAllocation, uint32 currentIntervalEnd, uint256 previousUtilization) {
         if (lastBurnedIntervalEnd >= currentTime) return (0, lastBurnedIntervalEnd, 0);
         uint32 start = lastBurnedIntervalEnd + 1;
-        uint32 elapsed = Time.blockTs() - start;
+        uint32 elapsed = currentTime - start;
         uint32 missedIntervals = elapsed / INTERVAL_TIME + 1;
         uint32 currentDay = Time.dayCountByT(currentTime);
-        uint32 dayOfNextInterval = Time.dayCountByT(start);
+        uint32 dayOfLastInterval = Time.dayCountByT(lastBurnedIntervalEnd);
         currentIntervalEnd = lastBurnedIntervalEnd + missedIntervals * INTERVAL_TIME;
 
-        if (currentDay == dayOfNextInterval) {
+        if (currentDay == dayOfLastInterval) {
             uint256 dailyAllocation = _getDailyAllocation(currentBalance, currentTime);
             uint128 amountPerInterval = uint128(dailyAllocation / INTERVALS_PER_DAY);
             currentAllocation = amountPerInterval * missedIntervals;
         } else {
-            uint32 dayOfLastBurnedInterval = dayOfNextInterval;
+            uint32 processingDay = dayOfLastInterval;
             uint32 _lastBurnedIntervalEndT = lastBurnedIntervalEnd;
             uint32 dayEnd = _getDayEnd(_lastBurnedIntervalEndT);
 
-            while (currentDay >= dayOfNextInterval) {
-                bool isCurrentDay = currentDay == dayOfNextInterval;
+            while (currentDay >= processingDay) {
+                bool isCurrentDay = currentDay == processingDay;
                 uint32 end = currentTime < dayEnd ? currentTime : dayEnd;
                 uint32 accumulatedIntervalsForTheDay = (end - _lastBurnedIntervalEndT) / INTERVAL_TIME;
                 if (isCurrentDay) {
@@ -226,10 +231,9 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
                     previousUtilization = currentAllocation;
                 }    
 
-                uint256 availableBalance = dayOfNextInterval == dayOfLastBurnedInterval
+                uint256 availableBalance = processingDay == dayOfLastInterval
                     ? lastX28Balance
                     : currentBalance > currentAllocation ? currentBalance - currentAllocation : 0;
-                if (availableBalance == 0) return (currentAllocation, currentIntervalEnd, previousUtilization);
 
                 uint256 dailyAllocation = _getDailyAllocation(availableBalance, end);
                 uint128 amountPerInterval = uint128(dailyAllocation / INTERVALS_PER_DAY);
@@ -237,7 +241,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
 
                 _lastBurnedIntervalEndT = dayEnd;
                 dayEnd = _getDayEnd(_lastBurnedIntervalEndT + INTERVAL_TIME);
-                dayOfNextInterval++;
+                processingDay++;
             }
         }
         return (currentAllocation, currentIntervalEnd, previousUtilization);
