@@ -116,11 +116,8 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         IERC20 titanX = IERC20(TITANX);
         IX28 x28 = IX28(X28);
         uint256 titanXBalance = titanX.balanceOf(address(this));
-        if (titanXBalance > 0) {
-            titanX.safeIncreaseAllowance(X28, titanXBalance);
-            x28.mintX28withTitanX(titanXBalance);
-        }
-        uint256 availableBalance = x28.balanceOf(address(this));
+        uint256 x28Balance = x28.balanceOf(address(this));
+        uint256 availableBalance = titanXBalance + x28Balance;
         uint256 initialPool;
         if (availableBalance < LP_POOL_SIZE) {
             if (MINT_END > block.timestamp) revert MintActive();
@@ -134,6 +131,20 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         uint256 genesisAmount = _applyPercentage(initialPool, GENESIS_PERCENT);
         uint256 lgndXBuyBurnAmount = _applyPercentage(initialPool, LGNDX_BUY_BURN_PERCENT);
 
+        // send TitanX for TitanX/MZI pair if available
+        if (titanXBalance >= mainLpPool) {
+            titanX.safeTransfer(LP_DEPLOYER, mainLpPool);
+            uint256 diff = titanXBalance - mainLpPool;
+            if (diff > 0) {
+                titanX.safeIncreaseAllowance(X28, diff);
+                x28.mintX28withTitanX(diff);
+            }
+        } else {
+            uint256 diff = mainLpPool - titanXBalance;
+            if (titanXBalance > 0) titanX.safeTransfer(LP_DEPLOYER, titanXBalance);
+            x28.safeTransfer(LP_DEPLOYER, diff);
+        }
+
         // deploy main pool
         _mint(MIZUCHI_BUY_BURN, mainLpPool);
         x28.safeTransfer(MIZUCHI_BUY_BURN, mainLpPool);
@@ -141,7 +152,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
         // send funds for secondary pools
         _mint(LP_DEPLOYER, mainLpPool + secondaryLpPool);
-        x28.safeTransfer(LP_DEPLOYER, mainLpPool + secondaryLpPool);
+        x28.safeTransfer(LP_DEPLOYER, secondaryLpPool);
 
         // distribute x28
         x28.safeTransfer(owner(), genesisAmount);

@@ -113,9 +113,10 @@ describe("MIZUCHI TOKEN", function () {
             await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
-                [0, mainLpPool + secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
+                [0, secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
             );
             expect(await titanX.balanceOf(token)).to.eq(0);
+            expect(await titanX.balanceOf(lpDeployer)).to.eq(mainLpPool);
             const lpTokenId = await buyburn.LP_ID();
             const poolAddress = await buyburn.X28_MIZUCHI_LP();
             expect(lpTokenId).to.be.greaterThan(0);
@@ -143,9 +144,10 @@ describe("MIZUCHI TOKEN", function () {
             await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
-                [0, mainLpPool + secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
+                [0, secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
             );
             expect(await titanX.balanceOf(token)).to.eq(0);
+            expect(await titanX.balanceOf(lpDeployer)).to.eq(mainLpPool);
             const lpTokenId = await buyburn.LP_ID();
             const poolAddress = await buyburn.X28_MIZUCHI_LP();
             expect(lpTokenId).to.be.greaterThan(0);
@@ -179,7 +181,7 @@ describe("MIZUCHI TOKEN", function () {
             await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
-                [0, mainLpPool + secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
+                [0, secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
             );
             expect(await titanX.balanceOf(token)).to.eq(0);
             const lpTokenId = await buyburn.LP_ID();
