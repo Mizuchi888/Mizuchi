@@ -11,7 +11,7 @@ import {
     mintStartFixture,
     nftsMinted,
 } from "../config/fixtures";
-import { applyPercentage, getDeadline, getQuoteExactInputSingle } from "../config/utils";
+import { applyPercentage, getDeadline, getQuoteExactInputSingle, getTotalPrice } from "../config/utils";
 import {
     AUCTIONS_SEED_PERCENT,
     GENESIS_PERCENT,
@@ -128,6 +128,25 @@ describe("MIZUCHI TOKEN", function () {
 
             expect(await token.tradingEnabled()).to.eq(true);
             await performSwap(x28, token, 100_000n * ethers.WeiPerEther, routerV3, user);
+        });
+        it("Should deploy the LP with x28 + 15B TitanX", async function () {
+            const { owner, user, x28, nft, titanX, buyburn, lpDeployer, lgndxBuyBurn, token, manager, routerV3 } = await loadFixture(
+                lpRequirementMintedX28
+            );
+            const price = getTotalPrice([8]);
+            await nft.connect(user).mintWithTitanX([8]);
+            const mainLpPool = applyPercentage(LP_POOL_SIZE, MAIN_LP_PERCENT);
+            const secondaryLpPool = applyPercentage(LP_POOL_SIZE, SECONDARY_LP_PERCENT);
+            const genesisAmount = applyPercentage(LP_POOL_SIZE, GENESIS_PERCENT);
+            const lgndXBuyBurnAmount = applyPercentage(LP_POOL_SIZE, LGNDX_BUY_BURN_PERCENT);
+            const totalOut = mainLpPool * 2n + secondaryLpPool + genesisAmount + lgndXBuyBurnAmount;
+
+            await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
+                x28,
+                [token, lpDeployer, lgndxBuyBurn, owner],
+                [-totalOut + price, mainLpPool + secondaryLpPool - price, lgndXBuyBurnAmount, genesisAmount]
+            );
+            expect(await titanX.balanceOf(lpDeployer)).to.eq(price);
         });
         it("Should deploy the LP with TitanX only - after presale, lower than 62.5B", async function () {
             const { owner, x28, titanX, buyburn, lpDeployer, lgndxBuyBurn, token, manager, routerV3, user } = await loadFixture(halfNftsMinted);
