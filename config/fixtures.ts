@@ -3,7 +3,7 @@ import { ethers } from "hardhat";
 import {
     MINT_END,
     MINT_START,
-    PROTOCOL_START,
+    DAY_TWO_START,
     TIME_LIBRARY,
     TITANX_ADDRESS,
     TITANX_HOLDER,
@@ -154,14 +154,15 @@ export async function withdrawalsFixture() {
     return { ...data, avaialbleNfts, tier1Nft };
 }
 
-export async function protocolStartFixture() {
-    const data = await loadFixture(mintStartFixture);
+export async function protocolBuyBurnStartFixture() {
+    const data = await loadFixture(lpDeployedFixture);
     const { titanX, user, x28, buyburn } = data;
     const balance = 10_000_000_000n * ethers.WeiPerEther;
     await titanX.connect(user).approve(x28, ethers.MaxUint256);
     await x28.connect(user).mintX28withTitanX(balance);
     await x28.connect(user).transfer(buyburn, balance);
-    await time.increaseTo(PROTOCOL_START);
+    const incentiveFeeBPS = await buyburn.incentiveFeeBPS();
+    await time.increaseTo(DAY_TWO_START);
 
-    return { ...data, balance };
+    return { ...data, balance, incentiveFeeBPS };
 }

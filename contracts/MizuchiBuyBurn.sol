@@ -97,7 +97,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         MIZUCHI = _mizuchi;
         MIZUCHIS_HOARD = _hoard;
         MIZUCHI_LP_INJECTOR = _lpInjector;
-        lastBurnedIntervalEnd = PROTOCOL_START - 1;
+        lastBurnedIntervalEnd = DAY_TWO_START - 1;
     }
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
@@ -116,7 +116,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         uint256 mziAmount = _swapX28ForMzi(x28SwapAmount, minAmountOutMzi, deadline);
         uint256 hoardAllocation = _calculateBPS(mziAmount, HOARD_ALOCATION);
 
-        IERC20Burnable mzi = IERC20Burnable(TITANX); /// change to MZI
+        IERC20Burnable mzi = IERC20Burnable(MIZUCHI);
         IERC20 x28 = IERC20(X28);
 
         mzi.safeTransfer(MIZUCHIS_HOARD, hoardAllocation);
@@ -129,7 +129,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     }
 
     function burnMzi() public {
-        IERC20Burnable mzi = IERC20Burnable(TITANX); /// change to MZI
+        IERC20Burnable mzi = IERC20Burnable(MIZUCHI);
         uint256 balance = mzi.balanceOf(address(this));
         mzi.burn(balance);
     }
@@ -246,17 +246,17 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     // -------------------------- INTERNAL FUNCTIONS ----------------------- //
 
     function _getAndUpdateStateIfNeeded(uint32 currentTime) internal returns (uint256 intervalAllocation, uint32 currentIntervalEnd) {
-        if (currentTime < PROTOCOL_START) revert ProtocolInactive();
+        if (currentTime < DAY_TWO_START) revert ProtocolInactive();
         if (lastSnapshotT + 24 hours > currentTime) {
             (uint256 currentAllocation, uint32 _currentIntervalEnd, ) = calculateCurrentInterval(currentTime, lastX28Balance);
             return (currentAllocation, _currentIntervalEnd);
         } else {
-            uint32 timeElapsed = currentTime - PROTOCOL_START;
+            uint32 timeElapsed = currentTime - DAY_TWO_START;
             uint32 snapshots = timeElapsed / 24 hours;
             uint256 currentBalance = IERC20(X28).balanceOf(address(this));
             (uint256 currentAllocation, uint32 _currentIntervalEnd, uint256 previousUtilization) = calculateCurrentInterval(currentTime, currentBalance);
             lastX28Balance = previousUtilization >= currentBalance ? 0 : currentBalance - previousUtilization;
-            lastSnapshotT = PROTOCOL_START + (snapshots * 24 hours);
+            lastSnapshotT = DAY_TWO_START + (snapshots * 24 hours);
             return (currentAllocation, _currentIntervalEnd);
         }
     }
@@ -268,7 +268,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     }
 
     function _getDailyAllocation(uint256 amount, uint32 targetTime) internal view returns (uint256) {
-        uint256 daysSinceStart = _daysSince(PROTOCOL_START, targetTime);
+        uint256 daysSinceStart = _daysSince(DAY_TWO_START, targetTime);
         uint16 allocationBPS = daysSinceStart > 6 ? dailyAllocationBPS : STARTING_ALOCATION;
         return _calculateBPS(amount, allocationBPS);
     }
@@ -343,10 +343,10 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     }
 
     function _swapX28ForMzi(uint256 amountIn, uint256 minAmountOut, uint256 deadline) private returns (uint256) {
-        // _twapCheck(X28, MIZUCHI, amountIn, minAmountOut);
+        _twapCheck(X28, MIZUCHI, amountIn, minAmountOut);
         ISwapRouter.ExactInputSingleParams memory params = ISwapRouter.ExactInputSingleParams({
             tokenIn: X28,
-            tokenOut: TITANX, /// change to MZI
+            tokenOut: MIZUCHI,
             fee: POOL_FEE_1PERCENT,
             recipient: address(this),
             deadline: deadline,

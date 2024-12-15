@@ -18,7 +18,7 @@ export const UNISWAP_POS_MANAGER = "0xC36442b4a4522E871399CD717aBDD847Ab11FE88";
 
 export const MINT_START = 1731430800;
 export const DAY = 86400;
-export const PROTOCOL_START = MINT_START + DAY;
+export const DAY_TWO_START = MINT_START + DAY;
 export const MINT_END = MINT_START + 8 * DAY;
 
 export const POOL_FEE_1PERCENT = 10000;
@@ -33,3 +33,10 @@ export const GENESIS_PERCENT = 8;
 export const AUCTIONS_SEED_PERCENT = 22;
 
 export const SERPENT_DUE_DEFAULT = 3;
+
+//// BUY & BURN ////
+export const STARTING_ALOCATION = 8_00;
+export const LP_INJECTION_ALOCATION = 8_00;
+export const HOARD_ALOCATION = 50_00;
+export const INTERVAL_TIME = 300;
+export const INTERVALS_PER_DAY = 288n;
