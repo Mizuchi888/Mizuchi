@@ -96,8 +96,9 @@ export async function deployFixture() {
 
 export async function mintStartFixture() {
     const data = await loadFixture(deployFixture);
-    const { token, owner, nft, hoard, buyburn } = data;
+    const { token, owner, nft, hoard, buyburn, auctions } = data;
     await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard);
+    await hoard.connect(owner).setAuctionsAddress(auctions);
     await time.increaseTo(MINT_START);
 
     return data;
@@ -240,4 +241,45 @@ export async function lpInjectorFundedFixture() {
     const interval = await lpInjector.interval();
 
     return { ...data, balance, incentiveFeeBPS, capPerCall, interval };
+}
+
+export async function hoardFundedFixture() {
+    const data = await loadFixture(lpDeployedFixture);
+    const { token, user, x28, titanX, hoard, nft, auctions, user2 } = data;
+    await time.increaseTo(MINT_END - 300);
+    await nft.connect(user).setApprovalForAll(nft, true);
+    await nft.connect(user).deposit([1, 2]);
+    await token.connect(user).transfer(hoard, await token.balanceOf(user));
+    const balance = await token.balanceOf(hoard);
+    const allocationBPS = await hoard.allocationBPS();
+
+    await x28.connect(user).approve(auctions, ethers.MaxUint256);
+    await x28.connect(user2).approve(auctions, ethers.MaxUint256);
+    await titanX.connect(user).approve(auctions, ethers.MaxUint256);
+    await titanX.connect(user2).approve(auctions, ethers.MaxUint256);
+    await time.increaseTo(MINT_END);
+
+    return { ...data, balance, allocationBPS };
+}
+
+export async function multipleDayAuctionsFixture() {
+    const data = await loadFixture(hoardFundedFixture);
+    const { token, user, x28, titanX, hoard, nft, auctions, user2 } = data;
+    const day1Allocation = await hoard.getNextAllocation();
+    const deposit1 = 100_000n * ethers.WeiPerEther;
+    const deposit2 = await getQuoteExactInputSingle(WETH_ADDRESS, TITANX_ADDRESS, ethers.parseEther("0.5"));
+    const deposit4 = 1_000_000_000n * ethers.WeiPerEther;
+
+    await auctions.connect(user).depositX28(deposit1);
+    await auctions.connect(user2).depositEth(applySlippage(deposit2), await getDeadline(), { value: ethers.parseEther("0.5") });
+    const deposit3 = await getQuoteExactInputSingle(WETH_ADDRESS, TITANX_ADDRESS, ethers.parseEther("1.5"));
+    await time.increaseTo(MINT_END + 86400);
+    const day2Allocation = await hoard.getNextAllocation();
+    await auctions.connect(user2).depositEth(applySlippage(deposit3), await getDeadline(), { value: ethers.parseEther("1.5") });
+    await time.increaseTo(MINT_END + 86400 * 2 - 2000);
+    await auctions.connect(user).depositTitanX(deposit4);
+
+    const totalDeposited = deposit1 + deposit2 + deposit3 + deposit4;
+
+    return { ...data, deposit1, deposit2, deposit3, deposit4, totalDeposited, day1Allocation, day2Allocation };
 }
