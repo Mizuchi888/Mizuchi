@@ -150,7 +150,6 @@ export async function lpDeployedFixture() {
 export async function withdrawalsFixture() {
     const data = await loadFixture(lpDeployedFixture);
     const { owner, token, nft, user, user2 } = data;
-    await nft.connect(user).setApprovalForAll(nft, true);
     const totalSupply = await nft.totalSupply();
     await passDays(2);
     const avaialbleNfts = [1, 2, 3, 4, 5, 6, Number(totalSupply)];

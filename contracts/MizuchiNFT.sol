@@ -218,14 +218,14 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     }
 
     /// @notice Returns the total number of NFTs per tier.
-    /// @param start Token id to start with.
-    /// @param limit Limit of the results returned.
+    /// @param start Token ID to start with.
+    /// @param end Token ID to stop at (not included).
     /// @return total An array where each index corresponds to the total NFTs for a specific tier.
     /// @dev Should not be called by contracts.
-    function getTotalNftsPerTiers(uint256 start, uint256 limit) external view returns (uint256[] memory total) {
+    function getTotalNftsPerTiers(uint256 start, uint256 end) external view returns (uint256[] memory total) {
         uint256 totalTokenIds = _nextTokenId();
-        uint256 end = start + limit > totalTokenIds ? totalTokenIds : start + limit;
-        total = new uint256[](8);
+        if (end > totalTokenIds) end = totalTokenIds;
+        total = new uint256[](12);
         for (uint256 tokenId = start; tokenId < end; tokenId++) {
             if (_exists(tokenId)) {
                 total[_getNftTier(_packedTokenData[tokenId]) - 1]++;
@@ -233,22 +233,29 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         }
     }
 
-    /// @notice Returns all token IDs owned by a specific account.
+    /// @notice Returns token IDs owned by a specific account.
     /// @param account The address of the token owner.
+    /// @param start Token ID to start with.
+    /// @param end Token ID to stop at (not included).
     /// @return tokenIds An array of token IDs owned by the account.
     /// @dev Should not be called by contracts.
-    function tokenIdsOf(address account) external view returns (uint256[] memory tokenIds) {
+    function tokenIdsOf(address account, uint256 start, uint256 end) external view returns (uint256[] memory tokenIds) {
         uint256 totalTokenIds = _nextTokenId();
+        if (end > totalTokenIds) end = totalTokenIds;
         uint256 userBalance = balanceOf(account);
-        tokenIds = new uint256[](userBalance);
-        if (userBalance == 0) return tokenIds;
+        uint256[] memory _tokenIds = new uint256[](userBalance);
+        if (userBalance == 0) return _tokenIds;
         uint256 counter;
-        for (uint256 tokenId = 1; tokenId < totalTokenIds; tokenId++) {
+        for (uint256 tokenId = start; tokenId < end; tokenId++) {
             if (_exists(tokenId) && ownerOf(tokenId) == account) {
-                tokenIds[counter] = tokenId;
+                _tokenIds[counter] = tokenId;
                 counter++;
-                if (counter == userBalance) return tokenIds;
+                if (counter == userBalance) return _tokenIds;
             }
+        }
+        tokenIds = new uint256[](counter);
+        for (uint64 i = 0; i < counter; i++) {
+            tokenIds[i] = _tokenIds[i];
         }
     }
 
@@ -389,7 +396,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
                 totalPayout += lockAmount;
                 totalSerpentDue += _calculateSerpentDue(tokenId, lockAmount, mintTime);
                 serpentPaid[tokenId] = true;
-                this.safeTransferFrom(caller, address(this), tokenId);
+                safeTransferFrom(caller, address(this), tokenId);
             }
         }
         totalPayout -= totalSerpentDue;

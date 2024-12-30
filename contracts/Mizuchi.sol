@@ -180,6 +180,14 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //
 
+    /// @notice Is distribution of tokens from mints currently available.
+    function isDistributionAvailable() external view returns (bool) {
+        if (!tradingEnabled) return false;
+        uint256 titanXBalance = IERC20(TITANX).balanceOf(address(this));
+        uint256 x28Balance = IX28(X28).balanceOf(address(this));
+        return titanXBalance > 0 || x28Balance > 0;
+    }
+
     function supportsInterface(bytes4 interfaceId) public view virtual override(IERC165) returns (bool) {
         return interfaceId == INTERFACE_ID_ERC165 || interfaceId == INTERFACE_ID_ERC20;
     }
