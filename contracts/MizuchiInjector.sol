@@ -115,13 +115,10 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
     function collectFees() external {
         (uint256 amount0, uint256 amount1) = _collectFees();
 
-        uint256 titanXAmount;
-        uint256 mziAmount;
+        uint256 mziAmount = amount0;
+        uint256 titanXAmount = amount1;
 
-        if (isToken0) {
-            mziAmount = amount0;
-            titanXAmount = amount1;
-        } else {
+        if (!isToken0) {
             titanXAmount = amount0;
             mziAmount = amount1;
         }
@@ -144,7 +141,7 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
     /// @notice Enables Mizuchi Injector and sets required addresses.
     /// @param x28MizuchiLp Address of the X28/MZI pair.
     /// @param titanXMizuchiLp Address of the TITANX/MZI pair.
-    /// @param lpTokenId Token ID of the Uniswap V3 pair NFT.
+    /// @param lpTokenId Token ID of the Uniswap V3 TitanX/MZI pair NFT.
     function enableInjector(address x28MizuchiLp, address titanXMizuchiLp, uint256 lpTokenId) external onlyOwner {
         if (X28_MIZUCHI_LP != address(0)) revert Prohibited();
         if (x28MizuchiLp == address(0)) revert ZeroAddress();
@@ -239,15 +236,11 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
         mzi.safeIncreaseAllowance(address(positionManager), mziBalance);
         titanX.safeIncreaseAllowance(address(positionManager), titanXBalance);
 
-        address token0 = MIZUCHI;
-        address token1 = TITANX;
         uint256 token0Amount = mziBalance;
         uint256 token1Amount = titanXBalance;
         uint256 amount0Desired = amountDesiredMzi;
         uint256 amount1Desired = amountDesiredTitanX;
         if (!isToken0) {
-            token0 = TITANX;
-            token1 = MIZUCHI;
             token0Amount = titanXBalance;
             token1Amount = mziBalance;
             amount0Desired = amountDesiredTitanX;

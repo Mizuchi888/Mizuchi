@@ -523,7 +523,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         uint256 twapAmountIn =
             OracleLibrary.getQuoteForSqrtRatioX96(sqrtPriceX96, uint128(amountOut), tokenOut, tokenIn);
 
-        uint256 upperBound = (maxAmountIn * (10000 + deviation)) / 10000;
+        uint256 upperBound = (maxAmountIn * (BPS_BASE + deviation)) / BPS_BASE;
 
         if (upperBound < twapAmountIn) revert TWAP();
     }

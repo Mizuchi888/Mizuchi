@@ -28,6 +28,9 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     address public immutable MIZUCHI_LP_INJECTOR;
     address public X28_MIZUCHI_LP;
 
+    /// @notice Is MZI a 0 token in MZI/X28 pair;
+    bool immutable isToken0;
+
     /// @notice Is the admin function of changing daily allocation percentage renounced.
     bool public allocationChangeRenounced;
 
@@ -95,6 +98,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         MIZUCHIS_HOARD = _hoard;
         MIZUCHI_LP_INJECTOR = _lpInjector;
         lastBurnedIntervalEnd = DAY_TWO_START - 1;
+        isToken0 = MIZUCHI < X28;
     }
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
@@ -137,18 +141,14 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
 
     /// @notice Collects fees from the LP pool, send MZI tokens to Mizuchi's Hoard.
     function collectFees() external {
-        (address token0,) = _getPoolConfig();
         (uint256 amount0, uint256 amount1) = _collectFees();
 
-        uint256 x28Amount;
-        uint256 mziAmount;
+        uint256 mziAmount = amount0;
+        uint256 x28Amount = amount1;
 
-        if (token0 == X28) {
+        if (!isToken0) {
             x28Amount = amount0;
             mziAmount = amount1;
-        } else {
-            mziAmount = amount0;
-            x28Amount = amount1;
         }
 
         IERC20(MIZUCHI).safeTransfer(MIZUCHIS_HOARD, mziAmount);
@@ -158,7 +158,12 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
     /// @notice Deploys the MZI/X28 LP.
     /// @dev Can only be called by Mizuchi contract.
     function deployLP(uint256 initialLiquidityAmount, uint256 deadline) external onlyToken {
-        (address token0, address token1) = _getPoolConfig();
+        address token0 = MIZUCHI;
+        address token1 = X28;
+        if (!isToken0) {
+            token0 = X28;
+            token1 = MIZUCHI;
+        }
         _createPool(token0, token1);
         _mintInitialPosition(token0, token1, initialLiquidityAmount, deadline);
     }
@@ -284,18 +289,6 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
 
     function _calculateBPS(uint256 amount, uint16 bps) internal pure returns (uint256) {
         return amount * bps / BPS_BASE;
-    }
-
-    function _getPoolConfig() internal view returns (address token0, address token1) {
-        address mizuchiAddress = MIZUCHI;
-        address x28Address = X28;
-
-        token0 = x28Address;
-        token1 = mizuchiAddress;
-        if (mizuchiAddress < x28Address) {
-            token0 = mizuchiAddress;
-            token1 = x28Address;
-        }
     }
 
     function _createPool(address token0, address token1) internal {

@@ -43,8 +43,6 @@ contract MizuchiAuctions is Ownable2Step {
     /// @notice Total amount of X28 deposited in the auctions.
     uint256 public totalX28Deposited;
 
-    // /// @notice Stores amount of deposited tokens by user on a specific day.
-    // mapping(address => mapping(uint32 day => uint256 amount)) public depositOf;
     /// @notice Stores amount of deposited tokens by user on a specific day.
     mapping(address => mapping(uint32 day => DepositInfo)) public depositOf;
 
