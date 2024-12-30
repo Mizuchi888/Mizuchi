@@ -103,7 +103,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         IERC20(X28).safeTransferFrom(msg.sender, MIZUCHI, x28Price);
         IMizuchi(MIZUCHI).handleMint(x28Price);
-        _safeMint(msg.sender, tieredNfts.length);
+        _mint(msg.sender, tieredNfts.length);
     }
 
     /// @notice Mints NFTs using TitanX tokens.
@@ -113,7 +113,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         IERC20(TITANX).safeTransferFrom(msg.sender, MIZUCHI, x28Price);
         IMizuchi(MIZUCHI).handleMint(x28Price);
-        _safeMint(msg.sender, tieredNfts.length);
+        _mint(msg.sender, tieredNfts.length);
     }
 
     /// @notice Mints NFTs using Ethereum.
@@ -125,7 +125,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         _swapEthToTitanX(x28Price, deadline);
         IMizuchi(MIZUCHI).handleMint(x28Price);
-        _safeMint(msg.sender, tieredNfts.length);
+        _mint(msg.sender, tieredNfts.length);
     }
 
     /// @notice Deposits Mizuchi NFTs to the Wyrmhole and pays out Mizuchi tokens.
@@ -386,7 +386,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
                 uint256 lockAmount = _getTierPrice(getNftTier(tokenId));
                 totalPayout += lockAmount;
                 totalSerpentDue += _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
-                safeTransferFrom(caller, address(this), tokenId);
+                transferFrom(caller, address(this), tokenId);
             }
         } else {
             for (uint256 i; i < amount; i++) {
@@ -398,7 +398,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
                 totalPayout += lockAmount;
                 totalSerpentDue += _calculateSerpentDue(tokenId, lockAmount, mintTime);
                 serpentPaid[tokenId] = true;
-                safeTransferFrom(caller, address(this), tokenId);
+                transferFrom(caller, address(this), tokenId);
             }
         }
         totalPayout -= totalSerpentDue;
@@ -432,7 +432,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
             uint256 lockAmount = _getTierPrice(getNftTier(tokenId));
             totalPrice += lockAmount;
             totalSerpentDue += _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
-            this.safeTransferFrom(address(this), caller, tokenId);
+            transferFrom(address(this), caller, tokenId);
         }
         totalPrice += totalSerpentDue;
     }
