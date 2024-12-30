@@ -234,6 +234,7 @@ contract MizuchiAuctions is Ownable2Step {
     }
 
     function _getCurrentDay() internal view returns (uint32) {
+        if (block.timestamp < MINT_END) revert AuctionsInactive();
         return Time.daysSince(MINT_END) + 1;
     }
 
