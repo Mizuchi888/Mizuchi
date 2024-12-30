@@ -298,7 +298,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         }
     }
 
-    function _createPool(address token0, address token1) internal onlyToken {
+    function _createPool(address token0, address token1) internal {
         INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
         address poolAddress = IUniswapV3Factory(UNISWAP_V3_FACTORY).getPool(token0, token1, POOL_FEE_1PERCENT);
 
@@ -307,7 +307,7 @@ contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
         }
 
         X28_MIZUCHI_LP = poolAddress;
-        IUniswapV3Pool(poolAddress).increaseObservationCardinalityNext(100);
+        IUniswapV3Pool(poolAddress).increaseObservationCardinalityNext(uint16(100));
     }
 
     function _mintInitialPosition(address token0, address token1, uint256 initialLiquidityAmount, uint256 deadline)

@@ -20,7 +20,6 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
     // -------------------------- STATE VARIABLES -------------------------- //
 
     address public immutable MIZUCHI;
-    address public immutable LEGENDX;
     address public X28_MIZUCHI_LP;
     address public TITANX_MIZUCHI_LP;
 
@@ -158,7 +157,7 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
         
         INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
         address currentOwner = manager.ownerOf(lpTokenId);
-        manager.safeTransferFrom(currentOwner, address(this), lpTokenId);
+        manager.transferFrom(currentOwner, address(this), lpTokenId);
     }
 
     /// @notice Sets the cap per call limit applied to X28 balance.
