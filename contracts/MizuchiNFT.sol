@@ -407,8 +407,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     function _calculateSerpentDue(uint256 tokenId, uint256 lockAmount, uint160 mintTime) internal view returns (uint256) {
         uint32 daysPassed = _daysSince(mintTime);
         if (daysPassed == 0) revert Cooldown();
-        if (daysPassed > 26) return _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
-        if (serpentPaid[tokenId]) return _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
+        if (daysPassed > 26 || serpentPaid[tokenId]) return _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
         uint32 duePercentage = SERPENT_DUE_START - SERPENT_DUE_DECREASE * (daysPassed - 1);
         return _applyPercentage(lockAmount, duePercentage);
     }
