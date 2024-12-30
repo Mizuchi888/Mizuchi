@@ -57,6 +57,7 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
     // ------------------------------- EVENTS ------------------------------ //
 
     event Injection();
+    event FeesCollected(uint256 titanXAmount, uint256 mziAmount);
 
     // ------------------------------- ERRORS ------------------------------ //
 
@@ -109,6 +110,24 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
         }
 
         _addToLp(amountDesiredMzi, amountDesiredTitanX, deadline);
+    }
+
+    /// @notice Collects fees from the TitanX/Mizuchi LP pool.
+    function collectFees() external {
+        (uint256 amount0, uint256 amount1) = _collectFees();
+
+        uint256 titanXAmount;
+        uint256 mziAmount;
+
+        if (isToken0) {
+            mziAmount = amount0;
+            titanXAmount = amount1;
+        } else {
+            titanXAmount = amount0;
+            mziAmount = amount1;
+        }
+
+        emit FeesCollected(titanXAmount, mziAmount);
     }
 
     /// @notice Burns any unused tokens from injections.
@@ -246,6 +265,16 @@ contract MizuchiInjector is Ownable2Step, ERC721Holder {
         });
 
         positionManager.increaseLiquidity(params);
+    }
+
+
+    function _collectFees() private returns (uint256 amount0, uint256 amount1) {
+        INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
+
+        INonfungiblePositionManager.CollectParams memory params =
+            INonfungiblePositionManager.CollectParams(LP_ID, address(this), type(uint128).max, type(uint128).max);
+
+        (amount0, amount1) = manager.collect(params);
     }
 
     function _swapX28ForTitanX(uint256 amountIn, uint256 minAmountOut, uint256 deadline) internal {
