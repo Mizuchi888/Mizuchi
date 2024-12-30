@@ -34,7 +34,7 @@ contract MizuchiHoard is Ownable2Step {
 
     // ----------------------------- CONSTRUCTOR --------------------------- //
 
-    constructor(address owner, address _mizuchi) Ownable(owner) {
+    constructor(address _owner, address _mizuchi) Ownable(_owner) {
         if (_mizuchi == address(0)) revert ZeroAddress();
         MIZUCHI = _mizuchi;
     } 

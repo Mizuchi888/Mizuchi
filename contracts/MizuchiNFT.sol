@@ -77,7 +77,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     // ----------------------------- CONSTRUCTOR --------------------------- //
 
-    constructor(address _owner, address _mizuchi, address _mizuchiBuyBurn, address _mizuchiHoard, string memory _contractURI, string memory _baseURI)
+    constructor(address _owner, address _mizuchi, address _mizuchiBuyBurn, address _mizuchiHoard, string memory _contractURI, string memory __baseURI)
         ERC721A("Mizuchi", "MZI")
         Ownable(_owner)
     {
@@ -85,13 +85,13 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         if (_mizuchiBuyBurn == address(0)) revert ZeroAddress();
         if (_mizuchiHoard == address(0)) revert ZeroAddress();
         if (bytes(_contractURI).length == 0) revert ZeroInput();
-        if (bytes(_baseURI).length == 0) revert ZeroInput();
+        if (bytes(__baseURI).length == 0) revert ZeroInput();
 
         MIZUCHI = _mizuchi;
         MIZUCHI_BUY_BURN = _mizuchiBuyBurn;
         MIZUCHI_HOARD = _mizuchiHoard;
         contractURI = _contractURI;
-        baseURI = _baseURI;
+        baseURI = __baseURI;
     }
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //

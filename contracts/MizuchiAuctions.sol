@@ -71,7 +71,7 @@ contract MizuchiAuctions is Ownable2Step {
 
     // ----------------------------- CONSTRUCTOR --------------------------- //
 
-    constructor(address owner, address _mizuchi, address _mizuchiBuyBurn, address _mizuchiHoard, address _lgndxBuyBurn) Ownable(owner) {
+    constructor(address _owner, address _mizuchi, address _mizuchiBuyBurn, address _mizuchiHoard, address _lgndxBuyBurn) Ownable(_owner) {
         if (_mizuchi == address(0)) revert ZeroAddress();
         if (_mizuchiBuyBurn == address(0)) revert ZeroAddress();
         if (_mizuchiHoard == address(0)) revert ZeroAddress();
