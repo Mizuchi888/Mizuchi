@@ -12,7 +12,7 @@ contract MizuchiHoard is Ownable2Step {
 
     // -------------------------- STATE VARIABLES -------------------------- //
 
-    address public immutable MIZUCHI;
+    IERC20 public immutable MIZUCHI;
     address public MIZUCHI_AUCTIONS;
 
     /// @notice Daily auction allocation percentage in basis points applied to MZI balance.
@@ -36,7 +36,7 @@ contract MizuchiHoard is Ownable2Step {
 
     constructor(address _owner, address _mizuchi) Ownable(_owner) {
         if (_mizuchi == address(0)) revert ZeroAddress();
-        MIZUCHI = _mizuchi;
+        MIZUCHI = IERC20(_mizuchi);
     } 
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
@@ -46,7 +46,7 @@ contract MizuchiHoard is Ownable2Step {
     function fundAuction() external onlyAuction returns (uint256) {
         uint256 amount = getNextAllocation();
         if (amount == 0) revert NoAllocation();
-        IERC20(MIZUCHI).safeTransfer(MIZUCHI_AUCTIONS, amount);
+        MIZUCHI.safeTransfer(MIZUCHI_AUCTIONS, amount);
         return amount;
     }
 
@@ -70,8 +70,7 @@ contract MizuchiHoard is Ownable2Step {
 
     /// @notice Returns MZI allocation for next auction.
     function getNextAllocation() public view returns (uint256) {
-        IERC20 mzi = IERC20(MIZUCHI);
-        uint256 balance = mzi.balanceOf(address(this));
+        uint256 balance = MIZUCHI.balanceOf(address(this));
         return balance * allocationBPS / BPS_BASE;
     }
 }

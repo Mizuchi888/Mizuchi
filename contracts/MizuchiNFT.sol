@@ -128,7 +128,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         _safeMint(msg.sender, tieredNfts.length);
     }
 
-    /// @notice Depoists Mizuchi NFTs to the Wyrmhole and pays out Mizuchi tokens.
+    /// @notice Deposits Mizuchi NFTs to the Wyrmhole and pays out Mizuchi tokens.
     /// @param tokenIds The list of token Ids to be deposited.
     /// @dev Can only be called by the owner of the NFTs after 24 hours of mint.
     function deposit(uint256[] calldata tokenIds) external nonReentrant {
@@ -264,6 +264,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @param account Owner of token IDs.
     /// @return data Array of packed data for corresponding token IDs.
     function getPackedTokenData(uint256 tokenId, address account) external view returns (uint256) {
+        if (account == address(0)) revert ZeroAddress();
         uint256 tokenData = _packedTokenData[tokenId];
         if (ownerOf(tokenId) != account) revert Unauthorized();
         return (tokenData);
@@ -278,6 +279,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         view
         returns (uint256[] memory data)
     {
+        if (account == address(0)) revert ZeroAddress();
         data = new uint256[](tokenIds.length);
         for (uint256 i = 0; i < tokenIds.length; i++) {
             uint256 tokenId = tokenIds[i];
