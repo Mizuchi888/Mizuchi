@@ -2,7 +2,6 @@
 pragma solidity ^0.8.26;
 
 import "@openzeppelin/contracts/interfaces/IERC20.sol";
-import "@openzeppelin/contracts/token/ERC721/utils/ERC721Holder.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "@uniswap/v3-periphery/contracts/interfaces/INonfungiblePositionManager.sol";
@@ -17,7 +16,7 @@ import "./lib/Time.sol";
 import "./lib/constants.sol";
 
 /// @title Mizuchi Buy, Burn & Fuel Contract
-contract MizuchiBuyBurn is Ownable2Step, ERC721Holder {
+contract MizuchiBuyBurn is Ownable2Step {
     using SafeERC20 for IERC20;
     using SafeERC20 for IERC20Burnable;
 
