@@ -432,7 +432,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
             uint256 lockAmount = _getTierPrice(getNftTier(tokenId));
             totalPrice += lockAmount;
             totalSerpentDue += _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
-            transferFrom(address(this), caller, tokenId);
+            this.transferFrom(address(this), caller, tokenId);
         }
         totalPrice += totalSerpentDue;
     }
