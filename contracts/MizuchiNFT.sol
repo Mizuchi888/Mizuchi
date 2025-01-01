@@ -348,12 +348,11 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         returns (uint256 x28Pool)
     {
         if (amount == 0) revert ZeroInput();
-        uint160 currentTime = uint160(block.timestamp);
         uint256 currentIndex = _nextTokenId();
         for (uint256 i = 0; i < amount; i++) {
             uint8 tier = tieredNfts[i];
             x28Pool += _getTierPrice(tier);
-            _setNftMintData(currentIndex + i, tier, currentTime);
+            _setNftMintData(currentIndex + i, tier);
         }
     }
 
@@ -445,8 +444,8 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         return uint160((packedData >> BITPOS_TIMESTAMP) & BITMASK_TIMESTAMP);
     }
 
-    function _setNftMintData(uint256 tokenId, uint8 nftTier, uint160 mintTime) internal {
-        uint256 packedData = _packMintData(nftTier, mintTime);
+    function _setNftMintData(uint256 tokenId, uint8 nftTier) internal {
+        uint256 packedData = _packMintData(nftTier, uint160(block.timestamp));
         _packedTokenData[tokenId] = packedData;
     }
 
