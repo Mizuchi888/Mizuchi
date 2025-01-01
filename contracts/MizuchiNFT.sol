@@ -225,7 +225,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     function getTotalNftsPerTiers(uint256 start, uint256 end) external view returns (uint256[] memory total) {
         uint256 totalTokenIds = _nextTokenId();
         if (end > totalTokenIds) end = totalTokenIds;
-        total = new uint256[](12);
+        total = new uint256[](8);
         for (uint256 tokenId = start; tokenId < end; tokenId++) {
             if (_exists(tokenId)) {
                 total[_getNftTier(_packedTokenData[tokenId]) - 1]++;
