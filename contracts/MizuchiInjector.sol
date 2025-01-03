@@ -34,6 +34,9 @@ contract MizuchiInjector is Ownable2Step {
     /// @notice Cooldown interval for injection calls in seconds.
     uint32 public interval = 1 days;
 
+    /// @notice Cooldown interval for burn calls in seconds.
+    uint32 public burnInterval = 30 days;
+
     /// @notice Time used for TWAP calculation
     uint32 public secondsAgo = 5 * 60;
 
@@ -45,6 +48,9 @@ contract MizuchiInjector is Ownable2Step {
 
     /// @notice Timestamp of the last performed injection.
     uint256 public lastInjection;
+
+    /// @notice Timestamp of the last performed burn.
+    uint256 public lastBurn;
 
     /// @notice Maximum amount of X28 to be swapped and then injected in a single call.
     uint256 public capPerCall = 1_000_000 ether;
@@ -80,6 +86,7 @@ contract MizuchiInjector is Ownable2Step {
         if (_mizuchi == address(0)) revert ZeroAddress();
         MIZUCHI = _mizuchi;
         isToken0 = MIZUCHI < TITANX;
+        lastBurn = block.timestamp;
     }
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
@@ -127,6 +134,7 @@ contract MizuchiInjector is Ownable2Step {
 
     /// @notice Burns any unused tokens from injections.
     function burn() external {
+        if (lastBurn + burnInterval > block.timestamp) revert Cooldown();
         IERC20Burnable mzi = IERC20Burnable(MIZUCHI);
         ITITANX titanX = ITITANX(TITANX);
         uint256 mziBalance = mzi.balanceOf(address(this));
