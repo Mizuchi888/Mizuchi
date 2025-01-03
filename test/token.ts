@@ -71,7 +71,7 @@ describe("MIZUCHI TOKEN", function () {
         it("Should revert if not enough tokens accumulated", async function () {
             const { owner, nft, user, token } = await loadFixture(mintStartFixture);
             await nft.connect(user).mintWithX28(Array(3).fill(8));
-            await expect(token.connect(owner).deployLP(await getDeadline())).to.be.revertedWithCustomError(token, "MintActive");
+            await expect(token.connect(owner).deployLP(0, 0, await getDeadline())).to.be.revertedWithCustomError(token, "MintActive");
         });
         it("Should deploy the LP with x28 only", async function () {
             const { owner, user, x28, buyburn, lpDeployer, lgndxBuyBurn, token, manager, routerV3 } = await loadFixture(lpRequirementMintedX28);
@@ -82,7 +82,7 @@ describe("MIZUCHI TOKEN", function () {
             const lgndXBuyBurnAmount = applyPercentage(LP_POOL_SIZE, LGNDX_BUY_BURN_PERCENT);
             const totalOut = mainLpPool * 2n + secondaryLpPool + genesisAmount + lgndXBuyBurnAmount;
 
-            await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
+            await expect(token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
                 [-totalOut, mainLpPool + secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
@@ -110,7 +110,7 @@ describe("MIZUCHI TOKEN", function () {
             const genesisAmount = applyPercentage(LP_POOL_SIZE, GENESIS_PERCENT);
             const lgndXBuyBurnAmount = applyPercentage(LP_POOL_SIZE, LGNDX_BUY_BURN_PERCENT);
 
-            await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
+            await expect(token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
                 [0, secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
@@ -141,7 +141,7 @@ describe("MIZUCHI TOKEN", function () {
             const lgndXBuyBurnAmount = applyPercentage(LP_POOL_SIZE, LGNDX_BUY_BURN_PERCENT);
             const totalOut = mainLpPool * 2n + secondaryLpPool + genesisAmount + lgndXBuyBurnAmount;
 
-            await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
+            await expect(token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
                 [-totalOut + price, mainLpPool + secondaryLpPool - price, lgndXBuyBurnAmount, genesisAmount]
@@ -152,7 +152,7 @@ describe("MIZUCHI TOKEN", function () {
             const { owner, x28, titanX, buyburn, lpDeployer, lgndxBuyBurn, token, manager, routerV3, user } = await loadFixture(halfNftsMinted);
 
             const titanxBalance = await titanX.balanceOf(token);
-            await expect(token.connect(owner).deployLP(await getDeadline())).to.be.revertedWithCustomError(token, "MintActive");
+            await expect(token.connect(owner).deployLP(0, 0, await getDeadline())).to.be.revertedWithCustomError(token, "MintActive");
             await time.increaseTo(MINT_END);
 
             const mainLpPool = applyPercentage(titanxBalance, MAIN_LP_PERCENT);
@@ -160,7 +160,7 @@ describe("MIZUCHI TOKEN", function () {
             const genesisAmount = applyPercentage(titanxBalance, GENESIS_PERCENT);
             const lgndXBuyBurnAmount = applyPercentage(titanxBalance, LGNDX_BUY_BURN_PERCENT);
 
-            await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
+            await expect(token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
                 [0, secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
@@ -197,7 +197,7 @@ describe("MIZUCHI TOKEN", function () {
             const genesisAmount = applyPercentage(LP_POOL_SIZE, GENESIS_PERCENT);
             const lgndXBuyBurnAmount = applyPercentage(LP_POOL_SIZE, LGNDX_BUY_BURN_PERCENT);
 
-            await expect(token.connect(owner).deployLP(await getDeadline())).to.changeTokenBalances(
+            await expect(token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline())).to.changeTokenBalances(
                 x28,
                 [token, lpDeployer, lgndxBuyBurn, owner],
                 [0, secondaryLpPool, lgndXBuyBurnAmount, genesisAmount]
@@ -233,7 +233,7 @@ describe("MIZUCHI TOKEN", function () {
 
             const mainLpPool = applyPercentage(LP_POOL_SIZE, MAIN_LP_PERCENT);
 
-            await token.connect(owner).deployLP(await getDeadline());
+            await token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline());
 
             const lpTokenId = await buyburn.LP_ID();
             const poolAddress = await buyburn.X28_MIZUCHI_LP();
@@ -306,7 +306,8 @@ describe("MIZUCHI TOKEN", function () {
             const { user, owner, token } = await loadFixture(nftsMinted);
             await time.increaseTo(MINT_END);
             await expect(token.connect(user).finalizeMint()).to.be.revertedWithCustomError(token, "Prohibited");
-            await token.connect(owner).deployLP(await getDeadline());
+            const mainLpPool = applyPercentage(LP_POOL_SIZE, MAIN_LP_PERCENT);
+            await token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline());
             await token.connect(user).finalizeMint();
         });
         it("Should correctly finalize mint", async function () {

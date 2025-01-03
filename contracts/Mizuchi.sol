@@ -112,7 +112,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     /// @notice Deploys main LP, distributes the funds, enables trading.
     /// @dev Also transforms TitanX to X28.
-    function deployLP(uint256 deadline) external onlyOwner {
+    function deployLP(uint256 mziDesiredAmount, uint256 x28DesiredAmount, uint256 deadline) external onlyOwner {
         IERC20 titanX = IERC20(TITANX);
         IX28 x28 = IX28(X28);
         uint256 titanXBalance = titanX.balanceOf(address(this));
@@ -148,7 +148,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         // deploy main pool
         _mint(MIZUCHI_BUY_BURN, mainLpPool);
         x28.safeTransfer(MIZUCHI_BUY_BURN, mainLpPool);
-        IMizuchiBuyBurn(MIZUCHI_BUY_BURN).deployLP(mainLpPool, deadline);
+        IMizuchiBuyBurn(MIZUCHI_BUY_BURN).deployLP(mainLpPool, mziDesiredAmount, x28DesiredAmount, deadline);
 
         // send funds for secondary pools
         _mint(LP_DEPLOYER, mainLpPool + secondaryLpPool);

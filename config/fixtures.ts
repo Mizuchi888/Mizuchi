@@ -18,8 +18,10 @@ import {
     INITIAL_SQRT_PRICE,
     MIN_TICK,
     MAX_TICK,
+    LP_POOL_SIZE,
+    MAIN_LP_PERCENT,
 } from "./constants";
-import { applyBPS, applySlippage, fundWallet, getDeadline, getQuoteExactInputSingle, passDays } from "./utils";
+import { applyBPS, applyPercentage, applySlippage, fundWallet, getDeadline, getQuoteExactInputSingle, passDays } from "./utils";
 
 export async function deployFixture() {
     const [deployer, owner, user, user2, lpDeployer, lgndxBuyBurn] = await ethers.getSigners();
@@ -142,7 +144,8 @@ export async function nftsMinted() {
 export async function lpDeployedFixture() {
     const data = await loadFixture(nftsMinted);
     const { owner, token } = data;
-    await token.connect(owner).deployLP(await getDeadline());
+    const mainLpPool = applyPercentage(LP_POOL_SIZE, MAIN_LP_PERCENT);
+    await token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline());
 
     return { ...data };
 }
