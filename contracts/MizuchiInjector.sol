@@ -184,6 +184,13 @@ contract MizuchiInjector is Ownable2Step {
         interval = limit;
     }
 
+    /// @notice Sets a new cooldown interval for burn calls.
+    /// @param limit Cooldown interval in seconds.
+    function setBurnInterval(uint32 limit) external onlyOwner {
+        if (limit == 0) revert Prohibited();
+        burnInterval = limit;
+    }
+
     /// @notice Sets a new incentive fee basis points.
     /// @param bps Incentive fee in basis points (1% = 100 bps).
     function setIncentiveFee(uint16 bps) external onlyOwner {
