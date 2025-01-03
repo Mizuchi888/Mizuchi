@@ -73,6 +73,7 @@ contract MizuchiBuyBurn is Ownable2Step {
     error ZeroAddress();
     error NoAllocation();
     error ProtocolInactive();
+    error PriceDeviation();
     error TWAP();
 
     // ------------------------------ MODIFIERS ---------------------------- //
@@ -156,19 +157,19 @@ contract MizuchiBuyBurn is Ownable2Step {
 
     /// @notice Deploys the MZI/X28 LP.
     /// @dev Can only be called by Mizuchi contract.
-    function deployLP(uint256 initialLiquidityAmount, uint256 mziDesiredAmount, uint256 x28DesiredAmount, uint256 deadline) external onlyToken {
+    function deployLP(uint256 initialLiquidityAmount, uint256 mziMinAmount, uint256 x28MinAmount, uint256 deadline) external onlyToken {
         address token0 = MIZUCHI;
         address token1 = X28;
-        uint256 amount0Desired = mziDesiredAmount;
-        uint256 amount1Desired = x28DesiredAmount;
+        uint256 amount0Min = mziMinAmount;
+        uint256 amount1Min = x28MinAmount;
         if (!isToken0) {
             token0 = X28;
             token1 = MIZUCHI;
-            amount0Desired = x28DesiredAmount;
-            amount1Desired = mziDesiredAmount;
+            amount0Min = x28MinAmount;
+            amount1Min = mziMinAmount;
         }
         _createPool(token0, token1);
-        _mintInitialPosition(token0, token1, initialLiquidityAmount, amount0Desired, amount1Desired, deadline);
+        _mintInitialPosition(token0, token1, initialLiquidityAmount, amount0Min, amount1Min, deadline);
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
@@ -295,25 +296,17 @@ contract MizuchiBuyBurn is Ownable2Step {
     }
 
     function _createPool(address token0, address token1) internal {
-        INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
-        address poolAddress = IUniswapV3Factory(UNISWAP_V3_FACTORY).getPool(token0, token1, POOL_FEE_1PERCENT);
+        address poolAddress = INonfungiblePositionManager(UNISWAP_POS_MANAGER).createAndInitializePoolIfNecessary(token0, token1, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+        IUniswapV3Pool pool = IUniswapV3Pool(poolAddress);
 
-        if (poolAddress == address(0)) {
-            poolAddress = manager.createAndInitializePoolIfNecessary(token0, token1, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
-        } else {
-            IUniswapV3Pool pool = IUniswapV3Pool(poolAddress);
-            (uint160 sqrtPriceX96,,,,,,) = pool.slot0();
-            if (sqrtPriceX96 == 0) {
-                pool.initialize(INITIAL_SQRT_PRICE);
-            }
-            /// should we add revert if (sqrtPriceX96 > 0 && sqrtPriceX96 !== INITIAL_SQRT_PRICE) ?
-        }
+        (uint160 sqrtPriceX96,,,,,,) = pool.slot0();
+        if (sqrtPriceX96 != INITIAL_SQRT_PRICE) revert PriceDeviation();
 
         X28_MIZUCHI_LP = poolAddress;
-        IUniswapV3Pool(poolAddress).increaseObservationCardinalityNext(uint16(100));
+        pool.increaseObservationCardinalityNext(uint16(100));
     }
 
-    function _mintInitialPosition(address token0, address token1, uint256 initialLiquidityAmount, uint256 amount0Desired, uint256 amount1Desired, uint256 deadline)
+    function _mintInitialPosition(address token0, address token1, uint256 initialLiquidityAmount, uint256 amount0Min, uint256 amount1Min, uint256 deadline)
         private
     {
         IERC20(X28).safeIncreaseAllowance(UNISWAP_POS_MANAGER, initialLiquidityAmount);
@@ -326,10 +319,10 @@ contract MizuchiBuyBurn is Ownable2Step {
             fee: POOL_FEE_1PERCENT,
             tickLower: MIN_TICK,
             tickUpper: MAX_TICK,
-            amount0Desired: amount0Desired,
-            amount1Desired: amount1Desired,
-            amount0Min: initialLiquidityAmount,
-            amount1Min: initialLiquidityAmount,
+            amount0Desired: initialLiquidityAmount,
+            amount1Desired: initialLiquidityAmount,
+            amount0Min: amount0Min,
+            amount1Min: amount1Min,
             recipient: address(this),
             deadline: deadline
         });
