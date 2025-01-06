@@ -32,6 +32,10 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     string public contractURI;
     string public baseURI;
 
+    /// @notice Current NFT cycle.
+    /// @dev Used in distribution of rewards in Mizuchi Vault contract.
+    uint16 public currentCycle = 1;
+
     /// @notice Time used for TWAP calculation.
     uint32 public secondsAgo = 5 * 60;
     /// @notice Allowed deviation of the maxAmountIn from historical price.
@@ -43,12 +47,9 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @dev Includes NFT tier and minting timestamp.
     mapping(uint256 => uint256) private _packedTokenData;
 
-    mapping(uint256 tokenId => bool) public serpentPaid;
-
     // ------------------------------- EVENTS ------------------------------ //
 
-    event Deposit(address account, uint256[] tokenIds);
-    event Withdrawal(address account, uint256[] tokenIds);
+    event Redeem(address account, uint256[] tokenIds);
 
     // ------------------------------- ERRORS ------------------------------ //
 
@@ -98,7 +99,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     /// @notice Mints NFTs using X28 tokens.
     /// @param tieredNfts List of NFTs to mint, represented by their tier number.
-    function mintWithX28(uint8[] calldata tieredNfts) public duringMint {
+    function mintWithX28(uint8[] calldata tieredNfts) external duringMint {
         uint256 amount = tieredNfts.length;
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         IERC20(X28).safeTransferFrom(msg.sender, MIZUCHI, x28Price);
@@ -108,7 +109,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     /// @notice Mints NFTs using TitanX tokens.
     /// @param tieredNfts List of NFTs to mint, represented by their tier number.
-    function mintWithTitanX(uint8[] calldata tieredNfts) public duringMint {
+    function mintWithTitanX(uint8[] calldata tieredNfts) external duringMint {
         uint256 amount = tieredNfts.length;
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         IERC20(TITANX).safeTransferFrom(msg.sender, MIZUCHI, x28Price);
@@ -120,7 +121,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @param tieredNfts List of NFTs to mint, represented by their tier number.
     /// @param deadline Deadline for the transaction.
     /// @dev Refunds TitanX if the amount swapped is greater than the price.
-    function mintWithEth(uint8[] calldata tieredNfts, uint256 deadline) public payable duringMint {
+    function mintWithEth(uint8[] calldata tieredNfts, uint256 deadline) external payable duringMint {
         uint256 amount = tieredNfts.length;
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         _swapEthToTitanX(x28Price, deadline);
@@ -128,61 +129,22 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         _mint(msg.sender, tieredNfts.length);
     }
 
-    /// @notice Deposits Mizuchi NFTs to the Wyrmhole and pays out Mizuchi tokens.
-    /// @param tokenIds The list of token Ids to be deposited.
+    function mziMintWithMzi(uint8[] calldata tieredNfts) external afterMint {
+        uint256 amount = tieredNfts.length;
+        uint256 mziPrice = _processNftTiers(tieredNfts, amount);
+        IERC20(MIZUCHI).safeTransferFrom(msg.sender, address(this), mziPrice);
+        _mint(msg.sender, tieredNfts.length);
+    }
+
+    /// @notice Redeem Mizuchi NFTs and receive Mizuchi tokens.
+    /// @param tokenIds The list of token Ids to be redeemed.
     /// @dev Can only be called by the owner of the NFTs after 24 hours of mint.
-    function deposit(uint256[] calldata tokenIds) external nonReentrant {
-        (uint256 totalPayout, uint256 totalSerpentDue) = _addNftsToWyrmhole(tokenIds);
+    function redeem(uint256[] calldata tokenIds) external nonReentrant {
+        (uint256 totalPayout, uint256 totalSerpentDue) = _redeemNfts(tokenIds);
         IERC20 mzi = IERC20(MIZUCHI);
         mzi.safeTransfer(MIZUCHI_HOARD, totalSerpentDue);
         mzi.safeTransfer(msg.sender, totalPayout);
-        emit Deposit(msg.sender, tokenIds);
-    }
-
-    /// @notice Withdraws Mizuchi NFTs from the Wyrmhole for a price paid in Mizuchi tokens.
-    /// @param tokenIds The list of token Ids to be withdrawn.
-    function withdrawWithMzi(uint256[] calldata tokenIds) external nonReentrant afterMint {
-        (uint256 totalPrice, uint256 totalSerpentDue) = _removeNftsFromWyrmhole(tokenIds);
-        IERC20 mzi = IERC20(MIZUCHI);
-        mzi.safeTransferFrom(msg.sender, address(this), totalPrice);
-        mzi.safeTransfer(MIZUCHI_HOARD, totalSerpentDue);
-        emit Withdrawal(msg.sender, tokenIds);
-    }
-
-    /// @notice Withdraws Mizuchi NFTs from the Wyrmhole for a price paid in X28 tokens.
-    /// @param tokenIds The list of token Ids to be withdrawn.
-    /// @param maxAmountX28 Max X28 amount to use for the swap.
-    /// @param deadline Deadline for the transaction.
-    function withdrawWithX28(uint256[] calldata tokenIds, uint256 maxAmountX28, uint256 deadline)
-        external
-        nonReentrant
-        afterMint
-    {
-        IERC20(X28).safeTransferFrom(msg.sender, address(this), maxAmountX28);
-        (uint256 totalPrice, uint256 totalSerpentDue) = _removeNftsFromWyrmhole(tokenIds);
-        _swapX28ToMizuchi(maxAmountX28, totalPrice, deadline);
-        IERC20(MIZUCHI).safeTransfer(MIZUCHI_HOARD, totalSerpentDue);
-        emit Withdrawal(msg.sender, tokenIds);
-    }
-
-    /// @notice Withdraws Mizuchi NFTs from the Wyrmhole for a price paid in TitanX tokens.
-    /// @param tokenIds The list of token Ids to be withdrawn.
-    /// @param maxAmountTitanX Max TitanX amount to use for the swap.
-    /// @param deadline Deadline for the transaction.
-    /// @dev Refunds excess in X28 tokens.
-    function withdrawWithTitanX(uint256[] calldata tokenIds, uint256 maxAmountTitanX, uint256 deadline)
-        external
-        nonReentrant
-        afterMint
-    {
-        IERC20 titanX = IERC20(TITANX);
-        titanX.safeTransferFrom(msg.sender, address(this), maxAmountTitanX);
-        titanX.safeIncreaseAllowance(X28, maxAmountTitanX);
-        IX28(X28).mintX28withTitanX(maxAmountTitanX);
-        (uint256 totalPrice, uint256 totalSerpentDue) = _removeNftsFromWyrmhole(tokenIds);
-        _swapX28ToMizuchi(maxAmountTitanX, totalPrice, deadline);
-        IERC20(MIZUCHI).safeTransfer(MIZUCHI_HOARD, totalSerpentDue);
-        emit Withdrawal(msg.sender, tokenIds);
+        emit Redeem(msg.sender, tokenIds);
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
@@ -215,6 +177,10 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @notice Returns if token mint is currently active.
     function isMintActive() public view returns (bool) {
         return MINT_END > block.timestamp && MINT_START <= block.timestamp;
+    }
+
+    function totalBurned() external view returns (uint256) {
+        return _totalBurned();
     }
 
     /// @notice Returns the total number of NFTs per tier.
@@ -345,68 +311,56 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     function _processNftTiers(uint8[] calldata tieredNfts, uint256 amount)
         internal
-        returns (uint256 x28Pool)
+        returns (uint256 pricePool)
     {
         if (amount == 0) revert ZeroInput();
         uint256 currentIndex = _nextTokenId();
+        uint16 _currentCycle = currentCycle;
         for (uint256 i = 0; i < amount; i++) {
             uint8 tier = tieredNfts[i];
-            x28Pool += _getTierPrice(tier);
-            _setNftMintData(currentIndex + i, tier);
+            (uint256 price, uint16 multiplier) = _getTierMintInfo(tier);
+            pricePool += price;
+            _setNftMintData(currentIndex + i, tier, multiplier, _currentCycle);
         }
     }
 
-    function _getTierPrice(uint8 tier) internal pure returns (uint256) {
-        if (tier == 1) return 10_000_000 ether;
-        if (tier == 2) return 50_000_000 ether;
-        if (tier == 3) return 100_000_000 ether;
-        if (tier == 4) return 500_000_000 ether;
-        if (tier == 5) return 1_000_000_000 ether;
-        if (tier == 6) return 5_000_000_000 ether;
-        if (tier == 7) return 10_000_000_000 ether;
-        if (tier == 8) return 15_000_000_000 ether;
+    function _getTierMintInfo(uint8 tier) internal pure returns (uint256 price, uint16 multiplier) {
+        if (tier == 1) return (10_000_000 ether, 1);
+        if (tier == 2) return (50_000_000 ether, 5);
+        if (tier == 3) return (100_000_000 ether, 10);
+        if (tier == 4) return (500_000_000 ether, 50);
+        if (tier == 5) return (1_000_000_000 ether, 100);
+        if (tier == 6) return (5_000_000_000 ether, 500);
+        if (tier == 7) return (10_000_000_000 ether, 1000);
+        if (tier == 8) return (15_000_000_000 ether, 1500);
 
         revert InvalidTier();
     }
 
-    function _addNftsToWyrmhole(uint256[] memory tokenIds)
+    function _redeemNfts(uint256[] memory tokenIds)
         internal
         returns (uint256 totalPayout, uint256 totalSerpentDue)
     {
         uint256 amount = tokenIds.length;
         if (amount == 0) revert ZeroInput();
         address caller = msg.sender;
-        uint32 currentDay = _daysSince(MINT_START);
-
-        if (currentDay > 34) {
-            for (uint256 i; i < amount; i++) {
-                uint256 tokenId = tokenIds[i];
-                if (ownerOf(tokenId) != caller) revert Unauthorized();
-                uint256 lockAmount = _getTierPrice(getNftTier(tokenId));
-                totalPayout += lockAmount;
-                totalSerpentDue += _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
-                transferFrom(caller, address(this), tokenId);
-            }
-        } else {
-            for (uint256 i; i < amount; i++) {
-                uint256 tokenId = tokenIds[i];
-                if (ownerOf(tokenId) != caller) revert Unauthorized();
-                uint256 tokenData = _packedTokenData[tokenId];
-                uint256 lockAmount = _getTierPrice(_getNftTier(tokenData));
-                uint160 mintTime = _getMintTime(tokenData);
-                totalPayout += lockAmount;
-                totalSerpentDue += _calculateSerpentDue(tokenId, lockAmount, mintTime);
-                serpentPaid[tokenId] = true;
-                transferFrom(caller, address(this), tokenId);
-            }
+        for (uint256 i; i < amount; i++) {
+            uint256 tokenId = tokenIds[i];
+            if (ownerOf(tokenId) != caller) revert Unauthorized();
+            uint256 tokenData = _packedTokenData[tokenId];
+            (uint256 lockAmount,) = _getTierMintInfo(_getNftTier(tokenData));
+            uint160 mintTime = _getMintTime(tokenData);
+            totalPayout += lockAmount;
+            totalSerpentDue += _calculateSerpentDue(lockAmount, mintTime);
+            _burn(tokenId);
         }
         totalPayout -= totalSerpentDue;
     }
 
-    function _calculateSerpentDue(uint256 tokenId, uint256 lockAmount, uint160 mintTime) internal view returns (uint256) {
+    function _calculateSerpentDue(uint256 lockAmount, uint160 mintTime) internal view returns (uint256) {
         uint32 daysPassed = _daysSince(mintTime);
         if (daysPassed == 0) revert Cooldown();
-        if (daysPassed > 26 || serpentPaid[tokenId]) return _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
+        if (daysPassed > 26) return _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
         uint32 duePercentage = SERPENT_DUE_START - SERPENT_DUE_DECREASE * (daysPassed - 1);
         return _applyPercentage(lockAmount, duePercentage);
     }
@@ -418,39 +372,34 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         }
     }
 
-    function _removeNftsFromWyrmhole(uint256[] memory tokenIds)
-        internal
-        returns (uint256 totalPrice, uint256 totalSerpentDue)
-    {
-        uint256 amount = tokenIds.length;
-        if (amount == 0) revert ZeroInput();
-        address caller = msg.sender;
-
-        for (uint256 i; i < amount; i++) {
-            uint256 tokenId = tokenIds[i];
-            uint256 lockAmount = _getTierPrice(getNftTier(tokenId));
-            totalPrice += lockAmount;
-            totalSerpentDue += _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
-            this.transferFrom(address(this), caller, tokenId);
-        }
-        totalPrice += totalSerpentDue;
-    }
-
     function _getNftTier(uint256 packedData) internal pure returns (uint8) {
         return uint8(packedData & BITMASK_NFT_TIER);
     }
 
-    function _getMintTime(uint256 packedData) internal pure returns (uint160) {
-        return uint160((packedData >> BITPOS_TIMESTAMP) & BITMASK_TIMESTAMP);
+    function _getNftMultiplier(uint256 packedData) internal pure returns (uint16) {
+        return uint16((packedData >> BITPOS_MULTIPLIER) & BITMASK_MULTIPLIER);
     }
 
-    function _setNftMintData(uint256 tokenId, uint8 nftTier) internal {
-        uint256 packedData = _packMintData(nftTier, uint160(block.timestamp));
+    function _getMintTime(uint256 packedData) internal pure returns (uint16) {
+        return uint16((packedData >> BITPOS_TIMESTAMP) & BITMASK_TIMESTAMP);
+    }
+
+    function _getNftMintCycle(uint256 packedData) internal pure returns (uint16) {
+        return uint16((packedData >> BITPOS_MINT_CYCLE) & BITMASK_MINT_CYCLE);
+    }
+
+    function _getNftBurCycle(uint256 packedData) internal pure returns (uint16) {
+        return uint16((packedData >> BITPOS_BURN_CYCLE) & BITMASK_BURN_CYCLE);
+    }
+
+    function _setNftMintData(uint256 tokenId, uint8 nftTier, uint16 multiplier, uint16 mintCycle) internal {
+        uint256 packedData = _packMintData(nftTier, uint160(block.timestamp), multiplier, mintCycle);
         _packedTokenData[tokenId] = packedData;
     }
 
-    function _packMintData(uint8 nftTier, uint160 mintTime) internal pure returns (uint256) {
-        return (uint256(nftTier) << BITPOS_NFT_TIER) | uint256(mintTime) << BITPOS_TIMESTAMP;
+    function _packMintData(uint8 nftTier, uint160 mintTime, uint16 multiplier, uint16 mintCycle) internal pure returns (uint256) {
+        return (uint256(nftTier) << BITPOS_NFT_TIER) | uint256(multiplier) << BITPOS_MULTIPLIER | uint256(mintTime) << BITPOS_TIMESTAMP
+            | (uint256(mintCycle) << BITPOS_MINT_CYCLE);
     }
 
     function _applyPercentage(uint256 amount, uint32 percents) internal pure returns (uint256) {

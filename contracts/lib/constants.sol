@@ -35,7 +35,19 @@ uint256 constant BITPOS_NFT_TIER = 0;
 uint256 constant BITMASK_NFT_TIER = (1 << 8) - 1;
 
 uint256 constant BITPOS_TIMESTAMP = 8;
-uint256 constant BITMASK_TIMESTAMP = (1 << 160) - 1;
+uint256 constant BITMASK_TIMESTAMP = (1 << 16) - 1;
+
+uint256 constant BITPOS_MULTIPLIER = 24;
+uint256 constant BITMASK_MULTIPLIER = (1 << 16) - 1;
+
+uint256 constant BITPOS_MINT_CYCLE = 40;
+uint256 constant BITMASK_MINT_CYCLE = (1 << 16) - 1;
+
+uint256 constant BITPOS_BURN_CYCLE = 56;
+uint256 constant BITMASK_BURN_CYCLE = (1 << 16) - 1;
+
+uint256 constant BITPOS_BURN_ADDRESS = 72;
+uint256 constant BITMASK_BURN_ADDRESS = (1 << 160) - 1;
 
 // BUY BURN
 uint16 constant STARTING_ALOCATION = 8_00;
