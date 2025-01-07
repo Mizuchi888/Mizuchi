@@ -28,12 +28,15 @@ import { ISwapRouter, IX28, Mizuchi } from "../typechain-types";
 describe("MIZUCHI TOKEN", function () {
     describe("Deployment && Errors", function () {
         it("Should set correct addresses", async function () {
-            const { owner, hoard, buyburn, token, nft } = await loadFixture(deployFixture);
-            await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard);
+            const { owner, hoard, buyburn, token, nft, rewards, auctions } = await loadFixture(deployFixture);
+            await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard, rewards, auctions);
             expect(await token.owner()).to.eq(owner);
             expect(await token.MIZUCHI_NFT()).to.eq(nft);
             expect(await token.MIZUCHI_HOARD()).to.eq(hoard);
             expect(await token.MIZUCHI_BUY_BURN()).to.eq(buyburn);
+            expect(await nft.MIZUCHI_PAYOUT_POOL()).to.eq(rewards);
+            expect(await buyburn.MIZUCHI_PAYOUT_POOL()).to.eq(rewards);
+            expect(await hoard.MIZUCHI_AUCTIONS()).to.eq(auctions);
         });
         it("Should revert handleMint calls", async function () {
             const { owner, user, token } = await loadFixture(deployFixture);

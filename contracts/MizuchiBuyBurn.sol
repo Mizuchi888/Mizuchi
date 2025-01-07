@@ -25,6 +25,7 @@ contract MizuchiBuyBurn is Ownable2Step {
     address public immutable MIZUCHI;
     address public immutable MIZUCHIS_HOARD;
     address public immutable MIZUCHI_LP_INJECTOR;
+    address public MIZUCHI_PAYOUT_POOL;
     address public X28_MIZUCHI_LP;
 
     /// @notice Is MZI a 0 token in MZI/X28 pair;
@@ -119,12 +120,14 @@ contract MizuchiBuyBurn is Ownable2Step {
         uint256 x28SwapAmount = allocation - incentive - injectionAllocation;
         uint256 mziAmount = _swapX28ForMzi(x28SwapAmount, minAmountOutMzi, deadline);
         uint256 hoardAllocation = _calculateBPS(mziAmount, HOARD_ALOCATION);
+        uint256 rewardAllocation = _calculateBPS(mziAmount, REWARD_ALOCATION);
 
         IERC20Burnable mzi = IERC20Burnable(MIZUCHI);
         IERC20 x28 = IERC20(X28);
 
         mzi.safeTransfer(MIZUCHIS_HOARD, hoardAllocation);
-        mzi.burn(mziAmount - hoardAllocation);
+        mzi.safeTransfer(MIZUCHI_PAYOUT_POOL, rewardAllocation);
+        mzi.burn(mziAmount - hoardAllocation - rewardAllocation);
 
         x28.safeTransfer(MIZUCHI_LP_INJECTOR, injectionAllocation);
         x28.safeTransfer(msg.sender, incentive);
@@ -153,23 +156,6 @@ contract MizuchiBuyBurn is Ownable2Step {
 
         IERC20(MIZUCHI).safeTransfer(MIZUCHIS_HOARD, mziAmount);
         emit FeesCollected(x28Amount, mziAmount);
-    }
-
-    /// @notice Deploys the MZI/X28 LP.
-    /// @dev Can only be called by Mizuchi contract.
-    function deployLP(uint256 initialLiquidityAmount, uint256 mziMinAmount, uint256 x28MinAmount, uint256 deadline) external onlyToken {
-        address token0 = MIZUCHI;
-        address token1 = X28;
-        uint256 amount0Min = mziMinAmount;
-        uint256 amount1Min = x28MinAmount;
-        if (!isToken0) {
-            token0 = X28;
-            token1 = MIZUCHI;
-            amount0Min = x28MinAmount;
-            amount1Min = mziMinAmount;
-        }
-        _createPool(token0, token1);
-        _mintInitialPosition(token0, token1, initialLiquidityAmount, amount0Min, amount1Min, deadline);
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
@@ -208,6 +194,30 @@ contract MizuchiBuyBurn is Ownable2Step {
         if (limit == 0) revert ZeroInput();
         if (limit > BPS_BASE) revert Prohibited();
         deviation = limit;
+    }
+
+    /// @notice Deploys the MZI/X28 LP.
+    /// @dev Can only be called by Mizuchi contract.
+    function deployLP(uint256 initialLiquidityAmount, uint256 mziMinAmount, uint256 x28MinAmount, uint256 deadline) external onlyToken returns (address) {
+        address token0 = MIZUCHI;
+        address token1 = X28;
+        uint256 amount0Min = mziMinAmount;
+        uint256 amount1Min = x28MinAmount;
+        if (!isToken0) {
+            token0 = X28;
+            token1 = MIZUCHI;
+            amount0Min = x28MinAmount;
+            amount1Min = mziMinAmount;
+        }
+        _createPool(token0, token1);
+        _mintInitialPosition(token0, token1, initialLiquidityAmount, amount0Min, amount1Min, deadline);
+        return X28_MIZUCHI_LP;
+    }
+
+    /// @notice Sets Mizuchi Payout Pool address.
+    /// @dev Can only be called by Mizuchi contract.
+    function setProtocolAddresses(address _mizuchiPayoutPool) external onlyToken {
+        MIZUCHI_PAYOUT_POOL =  _mizuchiPayoutPool;
     }
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //

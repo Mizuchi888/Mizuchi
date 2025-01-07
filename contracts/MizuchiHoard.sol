@@ -53,9 +53,9 @@ contract MizuchiHoard is Ownable2Step {
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
 
     /// @notice Sets the Mizuchi Auctions contract address.
-    /// @dev Can only be called by owner once.
-    function setAuctionsAddress(address _mizuchiAuctions) external onlyOwner {
-        if (MIZUCHI_AUCTIONS != address(0) || _mizuchiAuctions == address(0)) revert Prohibited();
+    /// @dev Can only be called by Mizuchi contract.
+    function setProtocolAddresses(address _mizuchiAuctions) external {
+        if (msg.sender != address(MIZUCHI)) revert Unauthorized();
         MIZUCHI_AUCTIONS = _mizuchiAuctions;
     }
 

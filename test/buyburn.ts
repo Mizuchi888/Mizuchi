@@ -10,6 +10,7 @@ import {
     INTERVALS_PER_DAY,
     LP_INJECTION_ALOCATION,
     POOL_FEE_1PERCENT,
+    REWARD_ALOCATION,
     STARTING_ALOCATION,
     X28_ADDRESS,
 } from "../config/constants";
@@ -40,7 +41,9 @@ describe("MIZUCHI BUY BURN", function () {
         });
         describe("Buy & Burn", function () {
             it("Should buyBurn on day 2 - two consecutive intervals", async function () {
-                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard } = await loadFixture(protocolBuyBurnStartFixture);
+                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard, rewards } = await loadFixture(
+                    protocolBuyBurnStartFixture
+                );
                 expect(await x28.balanceOf(buyburn)).to.eq(balance);
                 const dailyAllocation = applyBPS(balance, STARTING_ALOCATION);
                 const singleInterval = dailyAllocation / INTERVALS_PER_DAY;
@@ -50,7 +53,8 @@ describe("MIZUCHI BUY BURN", function () {
                 const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                 const minAmountOut = applySlippage(amountOut);
                 const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                const burnAllocation = amountOut - hoardAllocation;
+                const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                 let snaphot = await makeSnapshot();
                 await expect(buyburn.connect(user2).buyAndBurn(0, await getDeadline())).to.be.revertedWithCustomError(buyburn, "TWAP");
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
@@ -61,8 +65,8 @@ describe("MIZUCHI BUY BURN", function () {
                 snaphot = await revertSnaphsot(snaphot);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                     token,
-                    [buyburn, hoard],
-                    [0, hoardAllocation]
+                    [buyburn, hoard, rewards],
+                    [0, hoardAllocation, rewardAllocation]
                 );
                 expect(await token.totalBurned()).to.eq(burnAllocation);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
@@ -73,7 +77,8 @@ describe("MIZUCHI BUY BURN", function () {
                 await time.increase(350);
                 const amountOut2 = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                 const hoardAllocation2 = applyBPS(amountOut2, HOARD_ALOCATION);
-                const burnAllocation2 = amountOut2 - hoardAllocation2;
+                const rewardAllocation2 = applyBPS(amountOut2, REWARD_ALOCATION);
+                const burnAllocation2 = amountOut2 - hoardAllocation2 - rewardAllocation2;
                 snaphot = await makeSnapshot();
                 await expect(buyburn.connect(user2).buyAndBurn(0, await getDeadline())).to.be.revertedWithCustomError(buyburn, "TWAP");
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
@@ -84,8 +89,8 @@ describe("MIZUCHI BUY BURN", function () {
                 snaphot = await revertSnaphsot(snaphot);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                     token,
-                    [buyburn, hoard],
-                    [0, hoardAllocation2]
+                    [buyburn, hoard, rewards],
+                    [0, hoardAllocation2, rewardAllocation2]
                 );
                 expect(await token.totalBurned()).to.eq(burnAllocation + burnAllocation2);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
@@ -104,7 +109,8 @@ describe("MIZUCHI BUY BURN", function () {
                 const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                 const minAmountOut = applySlippage(amountOut);
                 const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                const burnAllocation = amountOut - hoardAllocation;
+                const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                 await time.increase(350);
                 let snaphot = await makeSnapshot();
                 await expect(buyburn.connect(user2).buyAndBurn(0, await getDeadline())).to.be.revertedWithCustomError(buyburn, "TWAP");
@@ -126,7 +132,9 @@ describe("MIZUCHI BUY BURN", function () {
                 );
             });
             it("Should buyBurn on last interval of day 2 - 288 intervals + 1 interval on day 3", async function () {
-                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard } = await loadFixture(protocolBuyBurnStartFixture);
+                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard, rewards } = await loadFixture(
+                    protocolBuyBurnStartFixture
+                );
                 const dailyAllocation = applyBPS(balance, STARTING_ALOCATION);
                 const singleInterval = dailyAllocation / INTERVALS_PER_DAY;
                 const allocation = singleInterval * INTERVALS_PER_DAY;
@@ -136,7 +144,8 @@ describe("MIZUCHI BUY BURN", function () {
                 const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                 const minAmountOut = applySlippage(amountOut);
                 const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                const burnAllocation = amountOut - hoardAllocation;
+                const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                 await time.increaseTo(DAY_TWO_START + 86350);
                 let snaphot = await makeSnapshot();
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
@@ -147,8 +156,8 @@ describe("MIZUCHI BUY BURN", function () {
                 snaphot = await revertSnaphsot(snaphot);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                     token,
-                    [buyburn, hoard],
-                    [0, hoardAllocation]
+                    [buyburn, hoard, rewards],
+                    [0, hoardAllocation, rewardAllocation]
                 );
                 expect(await token.totalBurned()).to.eq(burnAllocation);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
@@ -167,7 +176,8 @@ describe("MIZUCHI BUY BURN", function () {
                     const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                     const minAmountOut = applySlippage(amountOut);
                     const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                    const burnAllocation = amountOut - hoardAllocation;
+                    const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                    const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                     snaphot = await makeSnapshot();
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                         x28,
@@ -177,8 +187,8 @@ describe("MIZUCHI BUY BURN", function () {
                     snaphot = await revertSnaphsot(snaphot);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                         token,
-                        [buyburn, hoard],
-                        [0, hoardAllocation]
+                        [buyburn, hoard, rewards],
+                        [0, hoardAllocation, rewardAllocation]
                     );
                     expect(await token.totalBurned()).to.eq(burnAllocation + previousBurned);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
@@ -188,7 +198,9 @@ describe("MIZUCHI BUY BURN", function () {
                 }
             });
             it("Should buyBurn exactly on day 3 - 289 intervals", async function () {
-                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard } = await loadFixture(protocolBuyBurnStartFixture);
+                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard, rewards } = await loadFixture(
+                    protocolBuyBurnStartFixture
+                );
 
                 console.log("///////////// B3-289 //////////////");
                 const day2Allocation = applyBPS(balance, STARTING_ALOCATION);
@@ -204,7 +216,8 @@ describe("MIZUCHI BUY BURN", function () {
                 const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                 const minAmountOut = applySlippage(amountOut);
                 const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                const burnAllocation = amountOut - hoardAllocation;
+                const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                 await time.increaseTo(DAY_TWO_START + 86399);
                 let snaphot = await makeSnapshot();
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
@@ -215,8 +228,8 @@ describe("MIZUCHI BUY BURN", function () {
                 snaphot = await revertSnaphsot(snaphot);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                     token,
-                    [buyburn, hoard],
-                    [0, hoardAllocation]
+                    [buyburn, hoard, rewards],
+                    [0, hoardAllocation, rewardAllocation]
                 );
                 expect(await token.totalBurned()).to.eq(burnAllocation);
                 await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
@@ -225,7 +238,9 @@ describe("MIZUCHI BUY BURN", function () {
                 );
             });
             it("Should buyBurn day 3 - 287 + day 4 - 6 intervals", async function () {
-                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard } = await loadFixture(protocolBuyBurnStartFixture);
+                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard, rewards } = await loadFixture(
+                    protocolBuyBurnStartFixture
+                );
 
                 console.log("///////////// B3-289 //////////////");
                 {
@@ -265,7 +280,8 @@ describe("MIZUCHI BUY BURN", function () {
                     const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                     const minAmountOut = applySlippage(amountOut);
                     const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                    const burnAllocation = amountOut - hoardAllocation;
+                    const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                    const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                     const previousBurned = await token.totalBurned();
                     await time.increaseTo(DAY_TWO_START + 86400 * 2 + 300 * 5);
                     let snaphot = await makeSnapshot();
@@ -277,8 +293,8 @@ describe("MIZUCHI BUY BURN", function () {
                     snaphot = await revertSnaphsot(snaphot);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                         token,
-                        [buyburn, hoard],
-                        [0, hoardAllocation]
+                        [buyburn, hoard, rewards],
+                        [0, hoardAllocation, rewardAllocation]
                     );
                     expect(await token.totalBurned()).to.eq(burnAllocation + previousBurned);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
@@ -288,7 +304,9 @@ describe("MIZUCHI BUY BURN", function () {
                 }
             });
             it("Should buyBurn day 3 - 287 + full day 4 + day 5 - 6 intervals", async function () {
-                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard } = await loadFixture(protocolBuyBurnStartFixture);
+                const { token, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard, rewards } = await loadFixture(
+                    protocolBuyBurnStartFixture
+                );
 
                 console.log("///////////// B3-289 //////////////");
                 {
@@ -332,7 +350,8 @@ describe("MIZUCHI BUY BURN", function () {
                     const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                     const minAmountOut = applySlippage(amountOut);
                     const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                    const burnAllocation = amountOut - hoardAllocation;
+                    const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                    const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                     const previousBurned = await token.totalBurned();
                     await time.increaseTo(DAY_TWO_START + 86400 * 3 + 300 * 5);
                     let snaphot = await makeSnapshot();
@@ -344,8 +363,8 @@ describe("MIZUCHI BUY BURN", function () {
                     snaphot = await revertSnaphsot(snaphot);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                         token,
-                        [buyburn, hoard],
-                        [0, hoardAllocation]
+                        [buyburn, hoard, rewards],
+                        [0, hoardAllocation, rewardAllocation]
                     );
                     expect(await token.totalBurned()).to.eq(burnAllocation + previousBurned);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
@@ -355,7 +374,7 @@ describe("MIZUCHI BUY BURN", function () {
                 }
             });
             it("Should handle increase in balance buyBurn day 3 - 287 + full day 4 + day 5 - 6 intervals", async function () {
-                const { token, titanX, user, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard } = await loadFixture(
+                const { token, titanX, user, buyburn, user2, balance, x28, incentiveFeeBPS, lpInjector, hoard, rewards } = await loadFixture(
                     protocolBuyBurnStartFixture
                 );
 
@@ -404,7 +423,8 @@ describe("MIZUCHI BUY BURN", function () {
                     const amountOut = await getQuoteExactInputSingle(X28_ADDRESS, token.target.toString(), swapAmount);
                     const minAmountOut = applySlippage(amountOut);
                     const hoardAllocation = applyBPS(amountOut, HOARD_ALOCATION);
-                    const burnAllocation = amountOut - hoardAllocation;
+                    const rewardAllocation = applyBPS(amountOut, REWARD_ALOCATION);
+                    const burnAllocation = amountOut - hoardAllocation - rewardAllocation;
                     const previousBurned = await token.totalBurned();
                     await time.increaseTo(DAY_TWO_START + 86400 * 3 + 300 * 5);
                     let snaphot = await makeSnapshot();
@@ -416,8 +436,8 @@ describe("MIZUCHI BUY BURN", function () {
                     snaphot = await revertSnaphsot(snaphot);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.changeTokenBalances(
                         token,
-                        [buyburn, hoard],
-                        [0, hoardAllocation]
+                        [buyburn, hoard, rewards],
+                        [0, hoardAllocation, rewardAllocation]
                     );
                     expect(await token.totalBurned()).to.eq(burnAllocation + previousBurned);
                     await expect(buyburn.connect(user2).buyAndBurn(minAmountOut, await getDeadline())).to.be.revertedWithCustomError(
