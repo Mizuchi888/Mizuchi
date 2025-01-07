@@ -21,7 +21,7 @@ import {
     LP_POOL_SIZE,
     MAIN_LP_PERCENT,
 } from "./constants";
-import { applyBPS, applyPercentage, applySlippage, fundWallet, getDeadline, getQuoteExactInputSingle, passDays } from "./utils";
+import { applyBPS, applyPercentage, applySlippage, fundWallet, generateSequence, getDeadline, getQuoteExactInputSingle, passDays } from "./utils";
 
 export async function deployFixture() {
     const [deployer, owner, user, user2, lpDeployer, lgndxBuyBurn] = await ethers.getSigners();
@@ -54,6 +54,9 @@ export async function deployFixture() {
     const nftFactory = await ethers.getContractFactory("MizuchiNFT");
     const nft = await nftFactory.deploy(owner, token, buyburn, hoard, "contractURI", "baseURI");
 
+    const rewardsFactory = await ethers.getContractFactory("MizuchiPayoutPool");
+    const rewards = await rewardsFactory.deploy(owner, token, nft);
+
     const auctionsFactory = await ethers.getContractFactory("MizuchiAuctions", {
         libraries: {
             Time: TIME_LIBRARY,
@@ -77,6 +80,7 @@ export async function deployFixture() {
         lpInjector,
         lgndxBuyBurn,
         hoard,
+        rewards,
         auctions,
         weth,
         titanX,
@@ -98,9 +102,8 @@ export async function deployFixture() {
 
 export async function mintStartFixture() {
     const data = await loadFixture(deployFixture);
-    const { token, owner, nft, hoard, buyburn, auctions } = data;
-    await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard);
-    await hoard.connect(owner).setAuctionsAddress(auctions);
+    const { token, owner, nft, hoard, buyburn, auctions, rewards } = data;
+    await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard, rewards, auctions);
     await time.increaseTo(MINT_START);
 
     return data;
@@ -150,20 +153,16 @@ export async function lpDeployedFixture() {
     return { ...data };
 }
 
-export async function withdrawalsFixture() {
+export async function postMintFixture() {
     const data = await loadFixture(lpDeployedFixture);
-    const { owner, token, nft, user, user2 } = data;
-    const totalSupply = await nft.totalSupply();
-    await passDays(2);
-    const avaialbleNfts = [1, 2, 3, 4, 5, 6, Number(totalSupply)];
-    const tier1Nft = Number(totalSupply);
-    await nft.connect(user).deposit(avaialbleNfts);
-    await token.connect(user).transfer(user2, await token.balanceOf(user));
-    await token.connect(user2).approve(nft, ethers.MaxUint256);
-
+    const { nft, token, user } = data;
+    await time.increaseTo(MINT_END - 100);
+    const tokenIds = generateSequence(7);
+    await nft.connect(user).redeem(tokenIds);
     await time.increaseTo(MINT_END);
+    await token.connect(user).approve(nft, ethers.MaxUint256);
 
-    return { ...data, avaialbleNfts, tier1Nft };
+    return { ...data };
 }
 
 export async function protocolBuyBurnStartFixture() {
@@ -250,7 +249,7 @@ export async function hoardFundedFixture() {
     const { token, user, x28, titanX, hoard, nft, auctions, user2 } = data;
     await time.increaseTo(MINT_END - 300);
     await nft.connect(user).setApprovalForAll(nft, true);
-    await nft.connect(user).deposit([1, 2]);
+    await nft.connect(user).redeem([1, 2]);
     await token.connect(user).transfer(hoard, await token.balanceOf(user));
     const balance = await token.balanceOf(hoard);
     const allocationBPS = await hoard.allocationBPS();
@@ -284,4 +283,50 @@ export async function multipleDayAuctionsFixture() {
     const totalDeposited = deposit1 + deposit2 + deposit3 + deposit4;
 
     return { ...data, deposit1, deposit2, deposit3, deposit4, totalDeposited, day1Allocation, day2Allocation };
+}
+
+// REWARD POOL
+export async function rewardsFundedFixture() {
+    const data = await loadFixture(lpDeployedFixture);
+    const { token, x28, user, rewards, routerV3 } = data;
+    const userBalance = await x28.balanceOf(user);
+    const incentiveFeeBPS = await rewards.incentiveFeeBPS();
+    await x28.connect(user).approve(routerV3, ethers.MaxUint256);
+    await routerV3.connect(user).exactInputSingle({
+        tokenIn: X28_ADDRESS,
+        tokenOut: token,
+        fee: POOL_FEE_1PERCENT,
+        recipient: rewards,
+        deadline: await getDeadline(),
+        amountIn: userBalance / 2n,
+        amountOutMinimum: 0n,
+        sqrtPriceLimitX96: 0,
+    });
+    const balance = await token.balanceOf(rewards);
+    return { ...data, balance, incentiveFeeBPS };
+}
+
+export async function firstRewardCycleFixture() {
+    const data = await loadFixture(rewardsFundedFixture);
+    await time.increaseTo(MINT_END);
+    return data;
+}
+
+export async function firstCycleClaimFixture() {
+    const data = await loadFixture(firstRewardCycleFixture);
+    const { rewards, user } = data;
+    await rewards.connect(user).updateCycle();
+    return data;
+}
+
+export async function twoCycleClaimFixture() {
+    const data = await loadFixture(firstCycleClaimFixture);
+    const { rewards, nft, token, user } = data;
+    await rewards.connect(user).batchClaimRewards([1, 2]);
+    await passDays(8);
+    await nft.connect(user).redeem([2, 3]);
+    const updatedBalance = await token.balanceOf(user);
+    await token.connect(user).transfer(rewards, updatedBalance);
+    await rewards.updateCycle();
+    return data;
 }

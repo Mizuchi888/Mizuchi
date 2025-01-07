@@ -11,6 +11,7 @@ import "@openzeppelin/contracts/token/ERC721/utils/ERC721Holder.sol";
 import "@uniswap/v3-core/contracts/interfaces/IUniswapV3Factory.sol";
 import "@uniswap/v3-periphery/contracts/interfaces/ISwapRouter.sol";
 import "erc721a/contracts/ERC721A.sol";
+import "./interfaces/IERC20Burnable.sol";
 import "./interfaces/IMizuchi.sol";
 import "./interfaces/IWETH9.sol";
 import "./interfaces/IX28.sol";
@@ -28,13 +29,24 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     address public immutable MIZUCHI;
     address public immutable MIZUCHI_BUY_BURN;
     address public immutable MIZUCHI_HOARD;
+    address public MIZUCHI_PAYOUT_POOL;
+    address public MIZUCHI_X28_LP;
 
     string public contractURI;
     string public baseURI;
 
+    /// @notice Is function to change Serpent's Due logic renounced.
+    bool public isSerpentRenounced;
+    /// @notice Is Serpent's Due burning activated, or is Due transferred to Hoard.
+    bool public isSerpentBurnActivated;
+
     /// @notice Current NFT cycle.
     /// @dev Used in distribution of rewards in Mizuchi Vault contract.
     uint16 public currentCycle = 1;
+
+    /// @notice Total multipliers of all existing tokens.
+    /// @dev Used in cycle reward calculation of the Mizuchi Vault contract.
+    uint256 public totalMultipliers;
 
     /// @notice Time used for TWAP calculation.
     uint32 public secondsAgo = 5 * 60;
@@ -44,7 +56,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     uint32 public mizuchiX28Deviation = 2000;
 
     /// @notice Packed data for each NFT.
-    /// @dev Includes NFT tier and minting timestamp.
+    /// @dev Includes NFT tier, multiplier, mint timestamp, mint cycle, burn cycle, and address that burned the NFT.
     mapping(uint256 => uint256) private _packedTokenData;
 
     // ------------------------------- EVENTS ------------------------------ //
@@ -67,12 +79,17 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     // ------------------------------ MODIFIERS ---------------------------- //
 
     modifier duringMint() {
-        if (!isMintActive()) revert MintInactive();
+        if (!isInitialMintActive()) revert MintInactive();
         _;
     }
 
     modifier afterMint() {
         if (MINT_END > block.timestamp) revert MintActive();
+        _;
+    }
+
+    modifier onlyToken() {
+        if (msg.sender != MIZUCHI) revert Unauthorized();
         _;
     }
 
@@ -124,15 +141,41 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     function mintWithEth(uint8[] calldata tieredNfts, uint256 deadline) external payable duringMint {
         uint256 amount = tieredNfts.length;
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
-        _swapEthToTitanX(x28Price, deadline);
+        _swapEthToTitanX(x28Price, MIZUCHI, deadline);
         IMizuchi(MIZUCHI).handleMint(x28Price);
         _mint(msg.sender, tieredNfts.length);
     }
 
-    function mziMintWithMzi(uint8[] calldata tieredNfts) external afterMint {
+    function mainMintWithMzi(uint8[] calldata tieredNfts) external afterMint {
         uint256 amount = tieredNfts.length;
         uint256 mziPrice = _processNftTiers(tieredNfts, amount);
         IERC20(MIZUCHI).safeTransferFrom(msg.sender, address(this), mziPrice);
+        _mint(msg.sender, tieredNfts.length);
+    }
+
+    function mainMintWithX28(uint8[] calldata tieredNfts, uint256 maxAmountX28, uint256 deadline) external afterMint {
+        uint256 amount = tieredNfts.length;
+        IERC20(X28).safeTransferFrom(msg.sender, address(this), maxAmountX28);
+        uint256 mziPrice = _processNftTiers(tieredNfts, amount);
+        _swapX28ToMizuchi(maxAmountX28, mziPrice, deadline);
+        _mint(msg.sender, tieredNfts.length);
+    }
+
+    function mainMintWithTitanX(uint8[] calldata tieredNfts, uint256 maxAmountTitanX, uint256 deadline) external afterMint {
+        uint256 amount = tieredNfts.length;
+        IERC20(TITANX).safeTransferFrom(msg.sender, address(this), maxAmountTitanX);
+        _transformTitanXtoX28(maxAmountTitanX);
+        uint256 mziPrice = _processNftTiers(tieredNfts, amount);
+        _swapX28ToMizuchi(maxAmountTitanX, mziPrice, deadline);
+        _mint(msg.sender, tieredNfts.length);
+    }
+
+    function mainMintWithEth(uint8[] calldata tieredNfts, uint256 maxAmountX28, uint256 deadline) external payable afterMint {
+        uint256 amount = tieredNfts.length;
+        _swapEthToTitanX(maxAmountX28, address(this), deadline);
+        _transformTitanXtoX28(maxAmountX28);
+        uint256 mziPrice = _processNftTiers(tieredNfts, amount);
+        _swapX28ToMizuchi(maxAmountX28, mziPrice, deadline);
         _mint(msg.sender, tieredNfts.length);
     }
 
@@ -142,9 +185,23 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     function redeem(uint256[] calldata tokenIds) external nonReentrant {
         (uint256 totalPayout, uint256 totalSerpentDue) = _redeemNfts(tokenIds);
         IERC20 mzi = IERC20(MIZUCHI);
-        mzi.safeTransfer(MIZUCHI_HOARD, totalSerpentDue);
+        if (isSerpentBurnActivated) {
+            IERC20Burnable(MIZUCHI).burn(totalSerpentDue);
+        } else {
+            mzi.safeTransfer(MIZUCHI_HOARD, totalSerpentDue);
+        }
         mzi.safeTransfer(msg.sender, totalPayout);
         emit Redeem(msg.sender, tokenIds);
+    }
+
+    /// @notice Updates the current cycle.
+    /// @return cycle Cycle that has been finalized.
+    /// @return multiplierPool Total multiplier pool for the finalized cycle.
+    /// @dev Only callable by Payout Pool contract.
+    function updateCycle() external returns (uint32 cycle, uint256 multiplierPool) {
+        if (msg.sender != MIZUCHI_PAYOUT_POOL) revert Unauthorized();
+        cycle = currentCycle++;
+        multiplierPool = totalMultipliers;
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
@@ -172,13 +229,38 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         mizuchiX28Deviation = limit;
     }
 
+    /// @notice Sets a status for Serpent's Due logic.
+    /// @param status Sepent Burn status. True = burn activated. False = transfers to Hoard.
+    function setSerpentBurn(bool status) external onlyOwner {
+        if (isSerpentRenounced) revert Prohibited();
+        isSerpentBurnActivated = status;
+    }
+
+    /// @notice Renounces a function to set Serpent's Due burn status.
+    function renounceSerpentBurn() external onlyOwner {
+        isSerpentRenounced = true;
+    }
+
+    /// @notice Sets Mizuchi / X28 liquidity pool address.
+    /// @dev Can only be called by Mizuchi contract.
+    function setMizuchiX28Lp(address lpAddress) external onlyToken {
+        MIZUCHI_X28_LP = lpAddress;
+    }
+
+    /// @notice Sets Mizuchi Payout Pool address.
+    /// @dev Can only be called by Mizuchi contract.
+    function setProtocolAddresses(address _mizuchiPayoutPool) external onlyToken {
+        MIZUCHI_PAYOUT_POOL =  _mizuchiPayoutPool;
+    }
+
     // ---------------------------- VIEW FUNCTIONS ------------------------- //
 
     /// @notice Returns if token mint is currently active.
-    function isMintActive() public view returns (bool) {
+    function isInitialMintActive() public view returns (bool) {
         return MINT_END > block.timestamp && MINT_START <= block.timestamp;
     }
 
+    /// @notice Returns total number of burned nfts.
     function totalBurned() external view returns (uint256) {
         return _totalBurned();
     }
@@ -225,55 +307,85 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         }
     }
 
-    /// @notice Returns the packed data for Token IDs of the owner.
-    /// @param tokenId Array of Token IDs to query.
-    /// @param account Owner of token IDs.
-    /// @return data Array of packed data for corresponding token IDs.
-    function getPackedTokenData(uint256 tokenId, address account) external view returns (uint256) {
+    /// @notice Returns the packed data for Token ID of the owner.
+    /// @param tokenId Token ID to query.
+    /// @param account Owner of token ID.
+    /// @return tokenData Packed data for corresponding token ID.
+    /// @return currentCycle_ Current NFT cycle.
+    function getPackedTokenData(uint256 tokenId, address account) external view returns (uint256 tokenData, uint16 currentCycle_) {
         if (account == address(0)) revert ZeroAddress();
-        uint256 tokenData = _packedTokenData[tokenId];
-        if (ownerOf(tokenId) != account) revert Unauthorized();
-        return (tokenData);
+        tokenData = _packedTokenData[tokenId];
+        currentCycle_ = currentCycle;
+        if (_getNftBurnCycle(tokenData) == 0) {
+            if (ownerOf(tokenId) != account) revert Unauthorized();
+        } else {
+            if (_getNftBurnAddress(tokenData) != account) revert Unauthorized();
+        }
     }
 
     /// @notice Returns the packed data for Token IDs of the owner.
     /// @param tokenIds Array of Token IDs to query.
     /// @param account Owner of token IDs.
     /// @return data Array of packed data for corresponding token IDs.
+    /// @return currentCycle_ Current NFT cycle.
     function batchGetPackedTokenData(uint256[] memory tokenIds, address account)
         external
         view
-        returns (uint256[] memory data)
+        returns (uint256[] memory data, uint16 currentCycle_)
     {
         if (account == address(0)) revert ZeroAddress();
         data = new uint256[](tokenIds.length);
+        currentCycle_ = currentCycle;
         for (uint256 i = 0; i < tokenIds.length; i++) {
             uint256 tokenId = tokenIds[i];
             uint256 tokenData = _packedTokenData[tokenId];
-            if (ownerOf(tokenId) != account) revert Unauthorized();
+            if (_getNftBurnCycle(tokenData) == 0) {
+                if (ownerOf(tokenId) != account) revert Unauthorized();
+            } else {
+                if (_getNftBurnAddress(tokenData) != account) revert Unauthorized();
+            }
             data[i] = tokenData;
         }
-        return (data);
     }
 
     /// @notice Returns the decoded data for Token IDs.
     /// @param tokenIds Array of Token IDs to query.
     /// @return tiers Array of tiers for corresponding token IDs.
-    /// @return mintTs Array of minting timestamps for corresponding token IDs..
+    /// @return multipliers Array of multipliers for corresponding token IDs.
+    /// @return mintTimes Array of mint timestamps for corresponding token IDs.
+    /// @return mintCycles Array of mint cycle IDs for corresponding token IDs.
+    /// @return burnCycles Array of burn cycle IDs for corresponding token IDs.
+    /// @return burnAddresses Array of burn wallet addresses of the owners who burned the token for corresponding token IDs.
+    /// @dev Returns zero address if not burned.
     function batchGetTokenData(uint256[] memory tokenIds)
         external
         view
-        returns (uint8[] memory tiers, uint160[] memory mintTs)
+        returns (
+            uint8[] memory tiers,
+            uint16[] memory multipliers,
+            uint32[] memory mintTimes,
+            uint16[] memory mintCycles,
+            uint16[] memory burnCycles,
+            address[] memory burnAddresses
+        )
     {
         tiers = new uint8[](tokenIds.length);
-        mintTs = new uint160[](tokenIds.length);
+        multipliers = new uint16[](tokenIds.length);
+        mintTimes = new uint32[](tokenIds.length);
+        mintCycles = new uint16[](tokenIds.length);
+        burnCycles = new uint16[](tokenIds.length);
+        burnAddresses = new address[](tokenIds.length);
         for (uint256 i = 0; i < tokenIds.length; i++) {
             uint256 tokenId = tokenIds[i];
             uint256 tokenData = _packedTokenData[tokenId];
             tiers[i] = _getNftTier(tokenData);
-            uint160 mintT = _getMintTime(tokenData);
-            if (mintT == 0) revert DataQueryForNonexistentToken();
-            mintTs[i] = mintT;
+            multipliers[i] = _getNftMultiplier(tokenData);
+            mintTimes[i] = _getNftMintTime(tokenData);
+            uint16 mintCycle = _getNftMintCycle(tokenData);
+            if (mintCycle == 0) revert DataQueryForNonexistentToken();
+            mintCycles[i] = mintCycle;
+            burnCycles[i] = _getNftBurnCycle(tokenData);
+            burnAddresses[i] = _getNftBurnAddress(tokenData);
         }
     }
 
@@ -285,12 +397,45 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         return _getNftTier(packedData);
     }
 
+    /// @notice Returns multiplier of specific token ID.
+    /// @param tokenId Token ID of the NFT.
+    /// @return Mint timestamp in seconds.
+    function getNftMultiplier(uint256 tokenId) external view returns (uint16) {
+        uint256 packedData = _packedTokenData[tokenId];
+        return _getNftMultiplier(packedData);
+    }
+
     /// @notice Returns timestamp of when the token ID was minted.
     /// @param tokenId Token ID of the NFT.
     /// @return Mint timestamp in seconds.
-    function getMintTime(uint256 tokenId) external view returns (uint160) {
+    function getNftMintTime(uint256 tokenId) external view returns (uint32) {
         uint256 packedData = _packedTokenData[tokenId];
-        return _getMintTime(packedData);
+        return _getNftMintTime(packedData);
+    }
+
+    /// @notice Returns cycle of when the token ID was minted.
+    /// @param tokenId Token ID of the NFT.
+    /// @return Cycle ID.
+    function getNftMintCycle(uint256 tokenId) external view returns (uint16) {
+        uint256 packedData = _packedTokenData[tokenId];
+        return _getNftMintCycle(packedData);
+    }
+
+    /// @notice Returns cycle of when the token ID was burned.
+    /// @param tokenId Token ID of the NFT.
+    /// @return Cycle ID.
+    function getNftBurnCycle(uint256 tokenId) external view returns (uint16) {
+        uint256 packedData = _packedTokenData[tokenId];
+        return _getNftBurnCycle(packedData);
+    }
+
+    /// @notice Returns address of the owner who burned token ID.
+    /// @param tokenId Token ID of the NFT.
+    /// @return Address of the owner.
+    /// @dev Returns zero address if not burned.
+    function getNftBurnAddress(uint256 tokenId) external view returns (address) {
+        uint256 packedData = _packedTokenData[tokenId];
+        return _getNftBurnAddress(packedData);
     }
 
     function tokenURI(uint256 tokenId) public view virtual override returns (string memory) {
@@ -320,6 +465,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
             uint8 tier = tieredNfts[i];
             (uint256 price, uint16 multiplier) = _getTierMintInfo(tier);
             pricePool += price;
+            totalMultipliers += multiplier;
             _setNftMintData(currentIndex + i, tier, multiplier, _currentCycle);
         }
     }
@@ -343,18 +489,31 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     {
         uint256 amount = tokenIds.length;
         if (amount == 0) revert ZeroInput();
+        uint16 _currentCycle = currentCycle;
         address caller = msg.sender;
         for (uint256 i; i < amount; i++) {
             uint256 tokenId = tokenIds[i];
             if (ownerOf(tokenId) != caller) revert Unauthorized();
             uint256 tokenData = _packedTokenData[tokenId];
-            (uint256 lockAmount,) = _getTierMintInfo(_getNftTier(tokenData));
-            uint160 mintTime = _getMintTime(tokenData);
+            (uint256 lockAmount, uint16 multiplier) = _getTierMintInfo(_getNftTier(tokenData));
+            uint32 mintTime = _getNftMintTime(tokenData);
             totalPayout += lockAmount;
+            totalMultipliers -= multiplier;
             totalSerpentDue += _calculateSerpentDue(lockAmount, mintTime);
+            _updateBurnedPackedData(tokenId, tokenData, _currentCycle, caller);
             _burn(tokenId);
         }
         totalPayout -= totalSerpentDue;
+    }
+
+    function _updateBurnedPackedData(uint256 tokenId, uint256 packedData, uint16 burnCycle, address burnAddress) internal {
+        packedData =
+            (packedData & ~(BITMASK_BURN_CYCLE << BITPOS_BURN_CYCLE)) & ~(BITMASK_BURN_ADDRESS << BITPOS_BURN_ADDRESS);
+
+        packedData |= (uint256(burnCycle) << BITPOS_BURN_CYCLE);
+        packedData |= (uint256(uint160(burnAddress)) << BITPOS_BURN_ADDRESS);
+
+        _packedTokenData[tokenId] = packedData;
     }
 
     function _calculateSerpentDue(uint256 lockAmount, uint160 mintTime) internal view returns (uint256) {
@@ -380,24 +539,28 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         return uint16((packedData >> BITPOS_MULTIPLIER) & BITMASK_MULTIPLIER);
     }
 
-    function _getMintTime(uint256 packedData) internal pure returns (uint16) {
-        return uint16((packedData >> BITPOS_TIMESTAMP) & BITMASK_TIMESTAMP);
+    function _getNftMintTime(uint256 packedData) internal pure returns (uint32) {
+        return uint32((packedData >> BITPOS_TIMESTAMP) & BITMASK_TIMESTAMP);
     }
 
     function _getNftMintCycle(uint256 packedData) internal pure returns (uint16) {
         return uint16((packedData >> BITPOS_MINT_CYCLE) & BITMASK_MINT_CYCLE);
     }
 
-    function _getNftBurCycle(uint256 packedData) internal pure returns (uint16) {
+    function _getNftBurnCycle(uint256 packedData) internal pure returns (uint16) {
         return uint16((packedData >> BITPOS_BURN_CYCLE) & BITMASK_BURN_CYCLE);
     }
 
+    function _getNftBurnAddress(uint256 packedData) internal pure returns (address) {
+        return address(uint160((packedData >> BITPOS_BURN_ADDRESS) & BITMASK_BURN_ADDRESS));
+    }
+
     function _setNftMintData(uint256 tokenId, uint8 nftTier, uint16 multiplier, uint16 mintCycle) internal {
-        uint256 packedData = _packMintData(nftTier, uint160(block.timestamp), multiplier, mintCycle);
+        uint256 packedData = _packMintData(nftTier, uint32(block.timestamp), multiplier, mintCycle);
         _packedTokenData[tokenId] = packedData;
     }
 
-    function _packMintData(uint8 nftTier, uint160 mintTime, uint16 multiplier, uint16 mintCycle) internal pure returns (uint256) {
+    function _packMintData(uint8 nftTier, uint32 mintTime, uint16 multiplier, uint16 mintCycle) internal pure returns (uint256) {
         return (uint256(nftTier) << BITPOS_NFT_TIER) | uint256(multiplier) << BITPOS_MULTIPLIER | uint256(mintTime) << BITPOS_TIMESTAMP
             | (uint256(mintCycle) << BITPOS_MINT_CYCLE);
     }
@@ -406,8 +569,13 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         return amount * percents / PERCENTAGE_BASE;
     }
 
+    function _transformTitanXtoX28(uint256 amount) internal {
+        IERC20(TITANX).safeIncreaseAllowance(X28, amount);
+        IX28(X28).mintX28withTitanX(amount);
+    }
+
     function _swapX28ToMizuchi(uint256 maxAmountIn, uint256 amountOut, uint256 deadline) internal {
-        _twapCheckExactOutput(X28, MIZUCHI, maxAmountIn, amountOut, mizuchiX28Deviation);
+        _twapCheckExactOutput(X28, MIZUCHI, maxAmountIn, amountOut, mizuchiX28Deviation, MIZUCHI_X28_LP);
         ISwapRouter.ExactOutputSingleParams memory params = ISwapRouter.ExactOutputSingleParams({
             tokenIn: X28,
             tokenOut: MIZUCHI,
@@ -427,15 +595,15 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         }
     }
 
-    function _swapEthToTitanX(uint256 amountOut, uint256 deadline) internal {
+    function _swapEthToTitanX(uint256 amountOut, address receiver, uint256 deadline) internal {
         uint256 maxAmountIn = msg.value;
         IWETH9(WETH9).deposit{value: maxAmountIn}();
-        _twapCheckExactOutput(WETH9, TITANX, maxAmountIn, amountOut, ethTitanXDeviation);
+        _twapCheckExactOutput(WETH9, TITANX, maxAmountIn, amountOut, ethTitanXDeviation, TITANX_WETH_POOL);
         ISwapRouter.ExactOutputSingleParams memory params = ISwapRouter.ExactOutputSingleParams({
             tokenIn: WETH9,
             tokenOut: TITANX,
             fee: POOL_FEE_1PERCENT,
-            recipient: MIZUCHI,
+            recipient: receiver,
             deadline: deadline,
             amountOut: amountOut,
             amountInMaximum: maxAmountIn,
@@ -455,9 +623,9 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         address tokenOut,
         uint256 maxAmountIn,
         uint256 amountOut,
-        uint32 deviation
+        uint32 deviation,
+        address poolAddress
     ) internal view {
-        address poolAddress = IUniswapV3Factory(UNISWAP_V3_FACTORY).getPool(tokenIn, tokenOut, POOL_FEE_1PERCENT);
         uint32 _secondsAgo = secondsAgo;
 
         uint32 oldestObservation = OracleLibrary.getOldestObservationSecondsAgo(poolAddress);

@@ -35,26 +35,30 @@ uint256 constant BITPOS_NFT_TIER = 0;
 uint256 constant BITMASK_NFT_TIER = (1 << 8) - 1;
 
 uint256 constant BITPOS_TIMESTAMP = 8;
-uint256 constant BITMASK_TIMESTAMP = (1 << 16) - 1;
+uint256 constant BITMASK_TIMESTAMP = (1 << 32) - 1;
 
-uint256 constant BITPOS_MULTIPLIER = 24;
+uint256 constant BITPOS_MULTIPLIER = 40;
 uint256 constant BITMASK_MULTIPLIER = (1 << 16) - 1;
 
-uint256 constant BITPOS_MINT_CYCLE = 40;
+uint256 constant BITPOS_MINT_CYCLE = 56;
 uint256 constant BITMASK_MINT_CYCLE = (1 << 16) - 1;
 
-uint256 constant BITPOS_BURN_CYCLE = 56;
+uint256 constant BITPOS_BURN_CYCLE = 72;
 uint256 constant BITMASK_BURN_CYCLE = (1 << 16) - 1;
 
-uint256 constant BITPOS_BURN_ADDRESS = 72;
+uint256 constant BITPOS_BURN_ADDRESS = 88;
 uint256 constant BITMASK_BURN_ADDRESS = (1 << 160) - 1;
 
 // BUY BURN
 uint16 constant STARTING_ALOCATION = 8_00;
-uint16 constant LP_INJECTION_ALOCATION = 8_00;
-uint16 constant HOARD_ALOCATION = 50_00;
+uint16 constant LP_INJECTION_ALOCATION = 10_00;
+uint16 constant HOARD_ALOCATION = 56_00;
+uint16 constant REWARD_ALOCATION = 22_00;
 uint32 constant INTERVAL_TIME = 5 minutes;
 uint32 constant INTERVALS_PER_DAY = uint32(24 hours / INTERVAL_TIME);
+
+// PAYOUT POOL
+uint256 constant REWARD_CYCLE_LENGTH = 8 days;
 
 // ===================== UNISWAP Interface ======================================
 address constant UNISWAP_V3_FACTORY = 0x1F98431c8aD98523631AE4a59f267346ea31F984;

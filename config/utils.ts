@@ -34,6 +34,28 @@ function getTierPrice(tier: number): bigint {
             throw new Error("Invalid tier");
     }
 }
+export function getTierMultiplier(tier: number): bigint {
+    switch (tier) {
+        case 1:
+            return 1n;
+        case 2:
+            return 5n;
+        case 3:
+            return 10n;
+        case 4:
+            return 50n;
+        case 5:
+            return 100n;
+        case 6:
+            return 500n;
+        case 7:
+            return 1000n;
+        case 8:
+            return 1500n;
+        default:
+            throw new Error("Invalid tier");
+    }
+}
 
 export async function makeSnapshot() {
     return await network.provider.send("evm_snapshot");
@@ -53,8 +75,8 @@ export async function getDeadline(seconds: number = 100) {
     return timestamp + seconds;
 }
 
-export function createRandomTierArray(size: number) {
-    return Array.from({ length: size }, () => Math.floor(Math.random() * 8) + 1);
+export function createRandomTierArray(size: number, maxValue = 8) {
+    return Array.from({ length: size }, () => Math.floor(Math.random() * maxValue) + 1);
 }
 
 export function applyPercentage(amount: bigint, percentage: number | bigint) {

@@ -39,7 +39,8 @@ export const SERPENT_DUE_DEFAULT = 3;
 
 //// BUY & BURN ////
 export const STARTING_ALOCATION = 8_00;
-export const LP_INJECTION_ALOCATION = 8_00;
-export const HOARD_ALOCATION = 50_00;
+export const LP_INJECTION_ALOCATION = 10_00;
+export const HOARD_ALOCATION = 56_00;
+export const REWARD_ALOCATION = 22_00;
 export const INTERVAL_TIME = 300;
 export const INTERVALS_PER_DAY = 288n;
