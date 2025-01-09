@@ -56,7 +56,7 @@ contract MizuchiPayoutPool is Ownable2Step {
 
         MIZUCHI = _mizuchi;
         MIZUCHI_NFT = _nft;
-        lastCycleTs = MINT_START;
+        lastCycleTs = MINT_END;
     }
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
