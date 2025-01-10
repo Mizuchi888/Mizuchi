@@ -561,7 +561,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     }
 
     function _packMintData(uint8 nftTier, uint16 multiplier, uint32 mintTime, uint16 mintCycle) internal pure returns (uint256) {
-        return (uint256(nftTier) << BITPOS_NFT_TIER) | uint256(multiplier) << BITPOS_MULTIPLIER | uint256(mintTime) << BITPOS_TIMESTAMP
+        return (uint256(nftTier) << BITPOS_NFT_TIER) | uint256(mintTime) << BITPOS_TIMESTAMP | uint256(multiplier) << BITPOS_MULTIPLIER
             | (uint256(mintCycle) << BITPOS_MINT_CYCLE);
     }
 
