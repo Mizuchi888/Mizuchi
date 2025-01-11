@@ -104,13 +104,6 @@ contract MizuchiAuctions is Ownable2Step {
         emit UserDeposit(user, amount, currentDay);
     }
 
-    function _writeDepositData(address account, uint248 amount, uint32 currentDay) internal {
-        DepositInfo storage currentDeposit = depositOf[account][currentDay];
-        currentDeposit.amount += amount;
-        if (block.timestamp > _getRestrictionTime(currentDay)) currentDeposit.cooldown = true;
-        totalX28Deposited += amount;
-    }
-
     /// @notice Enter todays auction using TitanX tokens.
     /// @param amount Amount of tokens to enter the auction with.
     function depositTitanX(uint128 amount) external {
@@ -218,6 +211,27 @@ contract MizuchiAuctions is Ownable2Step {
         }
     }
 
+    /// @notice Returns information about auction participation for a specific user.
+    /// @param account Address of the user.
+    /// @param auctionDays Days to query information for.
+    /// @return claimed Has the reward for the day been claimed already.
+    /// @return claimTimes If auction was entered in the last hour this value will show the timestamp when claim will be available.
+    function batchGetAuctionStatus(address account, uint32[] calldata auctionDays) external view returns (bool[] memory claimed, uint256[] memory claimTimes) {
+        claimed = new bool[](auctionDays.length);
+        claimTimes = new uint256[](auctionDays.length);
+        for (uint i = 0; i < auctionDays.length; i++) {
+            uint32 day = auctionDays[i];
+            DepositInfo memory deposit = depositOf[account][day];
+            if (deposit.amount == 0) {
+                claimed[i] = true;
+                continue;
+            }
+            if (deposit.cooldown) {
+                claimTimes[i] = _getCooldownEnd(day);
+            }
+        }
+    }
+
     // -------------------------- INTERNAL FUNCTIONS ----------------------- //
 
     function _getCurrentDayStats() internal returns (DayInfo storage current) {
@@ -244,6 +258,13 @@ contract MizuchiAuctions is Ownable2Step {
 
     function _getCooldownEnd(uint32 day) internal pure returns (uint256) {
         return MINT_END + (day * 1 days) + 3600;
+    }
+
+    function _writeDepositData(address account, uint248 amount, uint32 currentDay) internal {
+        DepositInfo storage currentDeposit = depositOf[account][currentDay];
+        currentDeposit.amount += amount;
+        if (block.timestamp > _getRestrictionTime(currentDay)) currentDeposit.cooldown = true;
+        totalX28Deposited += amount;
     }
 
     function _transformTitanXtoX28(uint256 amount) internal {

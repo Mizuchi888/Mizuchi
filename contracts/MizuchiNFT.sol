@@ -37,8 +37,8 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     /// @notice Is function to change Serpent's Due logic renounced.
     bool public isSerpentRenounced;
-    /// @notice Is Serpent's Due burning activated, or is Due transferred to Hoard.
-    bool public isSerpentBurnActivated;
+    /// @notice Current behavior of Serpent's Due: 0 - sent to Mizuchi's Hoard, 1 - sent to Payout Pool, 2 - burned.
+    uint8 public serpentDueStatus;
 
     /// @notice Current NFT cycle.
     /// @dev Used in distribution of rewards in Mizuchi Vault contract.
@@ -185,10 +185,13 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     function redeem(uint256[] calldata tokenIds) external nonReentrant {
         (uint256 totalPayout, uint256 totalSerpentDue) = _redeemNfts(tokenIds);
         IERC20 mzi = IERC20(MIZUCHI);
-        if (isSerpentBurnActivated) {
-            IERC20Burnable(MIZUCHI).burn(totalSerpentDue);
-        } else {
+
+        if (serpentDueStatus == 0) {
             mzi.safeTransfer(MIZUCHI_HOARD, totalSerpentDue);
+        } else if (serpentDueStatus == 1) {
+            mzi.safeTransfer(MIZUCHI_PAYOUT_POOL, totalSerpentDue);
+        } else {
+            IERC20Burnable(MIZUCHI).burn(totalSerpentDue);
         }
         mzi.safeTransfer(msg.sender, totalPayout);
         emit Redeem(msg.sender, tokenIds);
@@ -230,10 +233,10 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     }
 
     /// @notice Sets a status for Serpent's Due logic.
-    /// @param status Sepent Burn status. True = burn activated. False = transfers to Hoard.
-    function setSerpentBurn(bool status) external onlyOwner {
+    /// @param status Sepent Burn status: 0 - sent to Mizuchi's Hoard, 1 - sent to Payout Pool, 2 - burned.
+    function setSerpentDueStatus(uint8 status) external onlyOwner {
         if (isSerpentRenounced) revert Prohibited();
-        isSerpentBurnActivated = status;
+        serpentDueStatus = status;
     }
 
     /// @notice Renounces a function to set Serpent's Due burn status.

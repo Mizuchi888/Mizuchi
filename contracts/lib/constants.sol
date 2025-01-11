@@ -12,7 +12,7 @@ address constant TITANX_WETH_POOL = 0xc45A81BC23A64eA556ab4CdF08A86B61cdcEEA8b;
 address constant TITANX_X28_POOL = 0x99f60479da6A49D55eBA34893958cdAACc710eE9;
 
 // ===================== MINT ===================================================
-uint32 constant MINT_START = 1731430800;
+uint32 constant MINT_START = 1735903600;
 uint32 constant DAY_TWO_START = MINT_START + 1 days;
 uint32 constant MINT_END = MINT_START + 8 days;
 uint256 constant LP_POOL_SIZE = 62_500_000_000 ether;
