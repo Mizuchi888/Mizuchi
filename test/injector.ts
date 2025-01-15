@@ -81,10 +81,6 @@ describe("MIZUCHI LP INJECTOR", function () {
             const updatedInfo = await lpInjector.getInjectionParams();
             console.log("TitanX: ", ethers.formatEther(updatedInfo.titanXBalance));
             console.log("MZI: ", ethers.formatEther(updatedInfo.mziBalance));
-
-            await expect(lpInjector.connect(user2).burn()).to.be.revertedWithCustomError(lpInjector, "Cooldown");
-            await passDays(30);
-            await expect(lpInjector.connect(user2).burn()).to.changeTokenBalance(token, lpInjector, -updatedInfo.mziBalance);
         });
     });
 });

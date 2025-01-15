@@ -235,7 +235,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @notice Sets a status for Serpent's Due logic.
     /// @param status Sepent Burn status: 0 - sent to Mizuchi's Hoard, 1 - sent to Payout Pool, 2 - burned.
     function setSerpentDueStatus(uint8 status) external onlyOwner {
-        if (isSerpentRenounced) revert Prohibited();
+        if (isSerpentRenounced || status > 2) revert Prohibited();
         serpentDueStatus = status;
     }
 
@@ -359,6 +359,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @return mintCycles Array of mint cycle IDs for corresponding token IDs.
     /// @return burnCycles Array of burn cycle IDs for corresponding token IDs.
     /// @return burnAddresses Array of burn wallet addresses of the owners who burned the token for corresponding token IDs.
+    /// @return serpentDues Array of percentage values used in Serpent's Due calculations. 
     /// @dev Returns zero address if not burned.
     function batchGetTokenData(uint256[] memory tokenIds)
         external
@@ -369,7 +370,8 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
             uint32[] memory mintTimes,
             uint16[] memory mintCycles,
             uint16[] memory burnCycles,
-            address[] memory burnAddresses
+            address[] memory burnAddresses,
+            uint32[] memory serpentDues
         )
     {
         tiers = new uint8[](tokenIds.length);
@@ -378,17 +380,19 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         mintCycles = new uint16[](tokenIds.length);
         burnCycles = new uint16[](tokenIds.length);
         burnAddresses = new address[](tokenIds.length);
+        serpentDues = new uint32[](tokenIds.length);
         for (uint256 i = 0; i < tokenIds.length; i++) {
             uint256 tokenId = tokenIds[i];
             uint256 tokenData = _packedTokenData[tokenId];
             tiers[i] = _getNftTier(tokenData);
             multipliers[i] = _getNftMultiplier(tokenData);
-            mintTimes[i] = _getNftMintTime(tokenData);
-            uint16 mintCycle = _getNftMintCycle(tokenData);
-            if (mintCycle == 0) revert DataQueryForNonexistentToken();
-            mintCycles[i] = mintCycle;
+            uint32 mintTime = _getNftMintTime(tokenData);
+            if (mintTime == 0) revert DataQueryForNonexistentToken();
+            mintTimes[i] = mintTime;
+            mintCycles[i] = _getNftMintCycle(tokenData);
             burnCycles[i] = _getNftBurnCycle(tokenData);
             burnAddresses[i] = _getNftBurnAddress(tokenData);
+            serpentDues[i] = _getSerpentDuePercentage(mintTime);
         }
     }
 
@@ -525,6 +529,13 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         if (daysPassed > 26) return _applyPercentage(lockAmount, SERPENT_DUE_DEFAULT);
         uint32 duePercentage = SERPENT_DUE_START - SERPENT_DUE_DECREASE * (daysPassed - 1);
         return _applyPercentage(lockAmount, duePercentage);
+    }
+
+    function _getSerpentDuePercentage(uint160 mintTime) internal view returns (uint32) {
+        uint32 daysPassed = _daysSince(mintTime);
+        if (daysPassed == 0) return 100;
+        if (daysPassed > 26) return SERPENT_DUE_DEFAULT;
+        return SERPENT_DUE_START - SERPENT_DUE_DECREASE * (daysPassed - 1);
     }
 
     function _daysSince(uint160 t) public view returns (uint32 daysPassed) {

@@ -570,7 +570,7 @@ describe("MIZUCHI NFTS", function () {
         });
         it("Should correctly redeem multiple nfts and burn serpent", async function () {
             const { nft, user, mintTimestamp, token, hoard, owner } = await loadFixture(lpDeployedFixture);
-            await nft.connect(owner).setSerpentBurn(true);
+            await nft.connect(owner).setSerpentDueStatus(2);
             const tokenIds = [1, 2, 3];
             const currentCycle = await nft.currentCycle();
             const lockAmount = getTotalPrice([8, 8, 8]);

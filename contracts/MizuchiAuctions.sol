@@ -215,9 +215,11 @@ contract MizuchiAuctions is Ownable2Step {
     /// @param account Address of the user.
     /// @param auctionDays Days to query information for.
     /// @return claimed Has the reward for the day been claimed already.
+    /// @return claimableRewards Amount of rewards to be claimed.
     /// @return claimTimes If auction was entered in the last hour this value will show the timestamp when claim will be available.
-    function batchGetAuctionStatus(address account, uint32[] calldata auctionDays) external view returns (bool[] memory claimed, uint256[] memory claimTimes) {
+    function batchGetAuctionStatus(address account, uint32[] calldata auctionDays) external view returns (bool[] memory claimed, uint256[] memory claimableRewards, uint256[] memory claimTimes) {
         claimed = new bool[](auctionDays.length);
+        claimableRewards = new uint256[](auctionDays.length);
         claimTimes = new uint256[](auctionDays.length);
         for (uint i = 0; i < auctionDays.length; i++) {
             uint32 day = auctionDays[i];
@@ -226,6 +228,7 @@ contract MizuchiAuctions is Ownable2Step {
                 claimed[i] = true;
                 continue;
             }
+            claimableRewards[i] = _calculateAuctionPayout(deposit.amount, day);
             if (deposit.cooldown) {
                 claimTimes[i] = _getCooldownEnd(day);
             }
@@ -244,6 +247,7 @@ contract MizuchiAuctions is Ownable2Step {
 
     function _calculateAuctionPayout(uint248 depositAmount, uint32 auctionDay) internal view returns (uint256) {
         DayInfo memory stats = dailyStats[auctionDay];
+        if (stats.totalDeposited == 0) return 0;
         return (depositAmount * stats.allocation) / stats.totalDeposited;
     }
 

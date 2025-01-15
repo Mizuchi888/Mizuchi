@@ -2,7 +2,7 @@ import { time, loadFixture } from "@nomicfoundation/hardhat-toolbox/network-help
 import { expect } from "chai";
 import { ethers } from "hardhat";
 import { deployFixture, firstCycleClaimFixture, firstRewardCycleFixture, rewardsFundedFixture, twoCycleClaimFixture } from "../config/fixtures";
-import { MINT_END, X28_ADDRESS } from "../config/constants";
+import { MINT_END, REWARD_START, X28_ADDRESS } from "../config/constants";
 import { applyBPS, applyMaxAmountSlippage, getDeadline, getQuoteExactOutputSingle, getTotalPrice, passDays } from "../config/utils";
 
 describe("MIZUCHI PAYOUT POOL", function () {
@@ -23,7 +23,7 @@ describe("MIZUCHI PAYOUT POOL", function () {
             const { rewards, balance, owner, user } = await loadFixture(rewardsFundedFixture);
             await expect(rewards.connect(user).updateCycle()).to.be.revertedWithCustomError(rewards, "Cooldown");
             await rewards.connect(owner).setMinCyclePool(balance + 1n);
-            await time.increaseTo(MINT_END);
+            await time.increaseTo(REWARD_START);
             await expect(rewards.connect(user).updateCycle()).to.be.revertedWithCustomError(rewards, "InsufficientBalance");
         });
         it("Should update cycle", async function () {

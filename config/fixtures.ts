@@ -20,6 +20,7 @@ import {
     MAX_TICK,
     LP_POOL_SIZE,
     MAIN_LP_PERCENT,
+    REWARD_START,
 } from "./constants";
 import { applyBPS, applyPercentage, applySlippage, fundWallet, generateSequence, getDeadline, getQuoteExactInputSingle, passDays } from "./utils";
 
@@ -308,7 +309,7 @@ export async function rewardsFundedFixture() {
 
 export async function firstRewardCycleFixture() {
     const data = await loadFixture(rewardsFundedFixture);
-    await time.increaseTo(MINT_END);
+    await time.increaseTo(REWARD_START);
     return data;
 }
 

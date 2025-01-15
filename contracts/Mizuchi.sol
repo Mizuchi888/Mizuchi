@@ -104,8 +104,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
     function finalizeMint() external {
         if (block.timestamp < MINT_END) revert MintActive();
         if (!tradingEnabled || mintFinalized) revert Prohibited();
-        uint256 totalMinted = totalSupply() + totalBurned;
-        uint256 auctionsSeedAmount = _applyPercentage(totalMinted, AUCTIONS_SEED_PERCENT);
+        uint256 auctionsSeedAmount = _applyPercentage(totalMinted(), AUCTIONS_SEED_PERCENT);
         _mint(MIZUCHI_HOARD, auctionsSeedAmount);
         mintFinalized = true;
     }
@@ -196,6 +195,10 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         uint256 titanXBalance = IERC20(TITANX).balanceOf(address(this));
         uint256 x28Balance = IX28(X28).balanceOf(address(this));
         return titanXBalance > 0 || x28Balance > 0;
+    }
+
+    function totalMinted() public view returns (uint256) {
+        return totalSupply() + totalBurned;
     }
 
     function supportsInterface(bytes4 interfaceId) public view virtual override(IERC165) returns (bool) {

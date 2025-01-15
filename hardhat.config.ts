@@ -16,7 +16,8 @@ const config: HardhatUserConfig = {
     networks: {
         hardhat: {
             forking: {
-                url: `https://mainnet.infura.io/v3/${process.env.INFURA_API_KEY}`,
+                // url: `https://mainnet.infura.io/v3/${process.env.INFURA_API_KEY}`,
+                url: `https://eth-mainnet.alchemyapi.io/v2/${process.env.ALCHEMY_API_KEY}`,
                 blockNumber: 21164335,
             },
             chainId: 1,
