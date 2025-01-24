@@ -1,12 +1,13 @@
 import { ethers } from "hardhat";
 import { LP_POOL_SIZE, MAIN_LP_PERCENT, TIME_LIBRARY, TITANX_ADDRESS, TITANX_HOLDER, WETH_ADDRESS, X28_ADDRESS } from "../../config/constants";
-import { applyPercentage, applySlippage, fundWallet, getDeadline, getQuoteExactInputSingle } from "../../config/utils";
+import { applyPercentage, applySlippage, fundWallet, generateSequence, getDeadline, getQuoteExactInputSingle } from "../../config/utils";
 
 const CURRENT_TIME = Math.floor(new Date().getTime() / 1000);
 
-const ACTUAL_START = 1735750220;
-const MINT_END = ACTUAL_START + 86400 * 8;
-const START_TIME = CURRENT_TIME - 86400 * 10;
+const ACTUAL_START = 1734352600;
+const DAY = 86400;
+const MINT_END = ACTUAL_START + DAY * 8;
+const START_TIME = CURRENT_TIME - DAY * 30;
 console.log("SET START TO: ", START_TIME);
 
 async function main() {
@@ -53,9 +54,13 @@ async function main() {
     await titanX.connect(user).approve(nft, ethers.MaxUint256);
     await x28.connect(user).approve(nft, ethers.MaxUint256);
 
-    await nft.connect(user).mintWithX28(Array(3).fill(8));
+    await nft.connect(user).mintWithX28(generateSequence(8));
+    await ethers.provider.send("evm_setNextBlockTimestamp", [ACTUAL_START + 1 * DAY]);
     await nft.connect(user).mintWithTitanX(Array(3).fill(8));
+    await ethers.provider.send("evm_setNextBlockTimestamp", [ACTUAL_START + 2 * DAY]);
     await nft.connect(user).mintWithTitanX([1]);
+    await ethers.provider.send("evm_setNextBlockTimestamp", [ACTUAL_START + 7 * DAY]);
+    await nft.connect(user).mintWithTitanX(Array(3).fill(8));
 
     const mainLpPool = applyPercentage(LP_POOL_SIZE, MAIN_LP_PERCENT);
     await token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline());
@@ -65,26 +70,12 @@ async function main() {
     await nft.connect(user).redeem([1, 2]);
     await token.connect(user).transfer(hoard, await token.balanceOf(user));
 
+    await ethers.provider.send("evm_setNextBlockTimestamp", [CURRENT_TIME]);
+
     await x28.connect(user).approve(auctions, ethers.MaxUint256);
     await x28.connect(user2).approve(auctions, ethers.MaxUint256);
     await titanX.connect(user).approve(auctions, ethers.MaxUint256);
     await titanX.connect(user2).approve(auctions, ethers.MaxUint256);
-
-    await ethers.provider.send("evm_setNextBlockTimestamp", [MINT_END]);
-
-    const deposit1 = 100_000n * ethers.WeiPerEther;
-    const deposit2 = await getQuoteExactInputSingle(WETH_ADDRESS, TITANX_ADDRESS, ethers.parseEther("0.5"));
-    const deposit4 = 1_000_000_000n * ethers.WeiPerEther;
-
-    await auctions.connect(user).depositX28(deposit1);
-    await auctions.connect(user2).depositEth(applySlippage(deposit2), await getDeadline(), { value: ethers.parseEther("0.5") });
-    const deposit3 = await getQuoteExactInputSingle(WETH_ADDRESS, TITANX_ADDRESS, ethers.parseEther("1.5"));
-    await ethers.provider.send("evm_setNextBlockTimestamp", [MINT_END + 86400]);
-    await auctions.connect(user2).depositEth(applySlippage(deposit3), await getDeadline(10000000), { value: ethers.parseEther("1.5") });
-    await ethers.provider.send("evm_setNextBlockTimestamp", [MINT_END + 86400 * 2 - 2000]);
-    await auctions.connect(user).depositTitanX(deposit4);
-
-    await ethers.provider.send("evm_setNextBlockTimestamp", [CURRENT_TIME]);
 
     console.log("Mizuchi DEPLOYED TO: ", token.target);
     console.log("MizuchiHoard DEPLOYED TO: ", hoard.target);

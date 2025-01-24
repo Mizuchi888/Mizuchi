@@ -44,7 +44,7 @@ contract MizuchiBuyBurn is Ownable2Step {
     uint32 public lastBurnedIntervalEnd;
 
     /// @notice Timestamp of the last snapshot.
-    uint32 lastSnapshotT;
+    uint32 public lastSnapshotT;
 
     /// @notice Time used for TWAP calculation
     uint32 public secondsAgo = 5 * 60;
@@ -232,7 +232,7 @@ contract MizuchiBuyBurn is Ownable2Step {
         currentIntervalEnd = lastBurnedIntervalEnd + missedIntervals * INTERVAL_TIME;
 
         if (currentDay == dayOfLastInterval) {
-            uint256 dailyAllocation = _getDailyAllocation(currentBalance, currentTime);
+            uint256 dailyAllocation = getDailyAllocation(currentBalance, currentTime);
             uint128 amountPerInterval = uint128(dailyAllocation / INTERVALS_PER_DAY);
             currentAllocation = amountPerInterval * missedIntervals;
         } else {
@@ -253,7 +253,7 @@ contract MizuchiBuyBurn is Ownable2Step {
                     ? lastX28Balance
                     : currentBalance > currentAllocation ? currentBalance - currentAllocation : 0;
 
-                uint256 dailyAllocation = _getDailyAllocation(availableBalance, end);
+                uint256 dailyAllocation = getDailyAllocation(availableBalance, end);
                 uint128 amountPerInterval = uint128(dailyAllocation / INTERVALS_PER_DAY);
                 currentAllocation += amountPerInterval * accumulatedIntervalsForTheDay;
 
@@ -263,6 +263,16 @@ contract MizuchiBuyBurn is Ownable2Step {
             }
         }
         return (currentAllocation, currentIntervalEnd, previousUtilization);
+    }
+
+    /// @notice Returns Buy, Burn & Fuel daily allocation based on balance and time.
+    /// @param amount Balance of the Buy, Burn & Fuel contract.
+    /// @param targetTime Time for which to calculate allocation.
+    /// @return Daily allocation. 
+    function getDailyAllocation(uint256 amount, uint32 targetTime) public view returns (uint256) {
+        uint256 daysSinceStart = _daysSince(DAY_TWO_START, targetTime);
+        uint16 allocationBPS = daysSinceStart > 6 ? dailyAllocationBPS : STARTING_ALOCATION;
+        return _calculateBPS(amount, allocationBPS);
     }
 
     // -------------------------- INTERNAL FUNCTIONS ----------------------- //
@@ -287,12 +297,6 @@ contract MizuchiBuyBurn is Ownable2Step {
         uint32 adjustedTime = t - 17 hours;
         uint32 daysSinceEpoch = adjustedTime / 86400;
         return (daysSinceEpoch + 1) * 86400 + 17 hours - 1;
-    }
-
-    function _getDailyAllocation(uint256 amount, uint32 targetTime) internal view returns (uint256) {
-        uint256 daysSinceStart = _daysSince(DAY_TWO_START, targetTime);
-        uint16 allocationBPS = daysSinceStart > 6 ? dailyAllocationBPS : STARTING_ALOCATION;
-        return _calculateBPS(amount, allocationBPS);
     }
 
     function _daysSince(uint32 since, uint32 from) internal pure returns (uint32 daysPassed) {

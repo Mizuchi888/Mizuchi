@@ -15,6 +15,7 @@ contract MizuchiPayoutPool is Ownable2Step {
 
     address public immutable MIZUCHI;
     address public immutable MIZUCHI_NFT;
+    uint256 constant MIN_CYCLE_POOL = 100_000 ether;
 
     /// @notice Timestamp of the last cycle update in seconds.
     uint256 public lastCycleTs;
@@ -23,7 +24,6 @@ contract MizuchiPayoutPool is Ownable2Step {
     /// @notice The total amount of rewards accumulated.
     uint256 public totalRewardPool;
     /// @notice The minimum pool size required to trigger a new cycle.
-    uint256 public minCyclePool = 200_000_000 ether;
 
     /// @notice Basis point incentive fee paid out for updating the cycle.
     uint16 public incentiveFeeBPS = 30;
@@ -67,7 +67,7 @@ contract MizuchiPayoutPool is Ownable2Step {
         lastCycleTs = block.timestamp;
         (uint32 cycle, uint256 totalMultipliers) = IMizuchiNFT(MIZUCHI_NFT).updateCycle();
         uint256 rewardPool = getRewardPool();
-        if (rewardPool < minCyclePool) revert InsufficientBalance();
+        if (rewardPool < MIN_CYCLE_POOL) revert InsufficientBalance();
 
         uint256 incentive = _calculateBPS(rewardPool, incentiveFeeBPS);
         uint256 perMultiplier = (rewardPool - incentive) / totalMultipliers;
@@ -125,12 +125,6 @@ contract MizuchiPayoutPool is Ownable2Step {
     function setIncentiveFee(uint16 bps) external onlyOwner {
         if (bps == 0 || bps > 1000) revert Prohibited();
         incentiveFeeBPS = bps;
-    }
-
-    /// @notice Sets the minimum pool size required to trigger a new cycle.
-    /// @param limit The new minimum pool size in WEI.
-    function setMinCyclePool(uint256 limit) external onlyOwner {
-        minCyclePool = limit;
     }
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //
