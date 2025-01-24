@@ -178,6 +178,7 @@ contract MizuchiInjector is Ownable2Step {
     /// @param limit The number of seconds to use for TWAP price lookback.
     function setSecondsAgo(uint32 limit) external onlyOwner {
         if (limit == 0) revert ZeroInput();
+        if (limit > 1 days) revert Prohibited();
         secondsAgo = limit;
     }
 
