@@ -114,6 +114,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
     /// @notice Deploys main LP, distributes the funds, enables trading.
     /// @dev Also transforms TitanX to X28.
     function deployLP(uint256 mziMinAmount, uint256 x28MinAmount, uint256 deadline) external onlyOwner {
+        if (tradingEnabled) revert Prohibited();
         IERC20 titanX = IERC20(TITANX);
         IX28 x28 = IX28(X28);
         uint256 titanXBalance = titanX.balanceOf(address(this));
