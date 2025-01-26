@@ -116,7 +116,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     /// @notice Mints NFTs using X28 tokens.
     /// @param tieredNfts List of NFTs to mint, represented by their tier number.
-    function mintWithX28(uint8[] calldata tieredNfts) external duringMint {
+    function mintWithX28(uint8[] calldata tieredNfts) external duringMint nonReentrant {
         uint256 amount = tieredNfts.length;
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         IERC20(X28).safeTransferFrom(msg.sender, MIZUCHI, x28Price);
@@ -126,7 +126,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
 
     /// @notice Mints NFTs using TitanX tokens.
     /// @param tieredNfts List of NFTs to mint, represented by their tier number.
-    function mintWithTitanX(uint8[] calldata tieredNfts) external duringMint {
+    function mintWithTitanX(uint8[] calldata tieredNfts) external duringMint nonReentrant {
         uint256 amount = tieredNfts.length;
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         IERC20(TITANX).safeTransferFrom(msg.sender, MIZUCHI, x28Price);
@@ -138,7 +138,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
     /// @param tieredNfts List of NFTs to mint, represented by their tier number.
     /// @param deadline Deadline for the transaction.
     /// @dev Refunds TitanX if the amount swapped is greater than the price.
-    function mintWithEth(uint8[] calldata tieredNfts, uint256 deadline) external payable duringMint {
+    function mintWithEth(uint8[] calldata tieredNfts, uint256 deadline) external payable duringMint nonReentrant {
         uint256 amount = tieredNfts.length;
         uint256 x28Price = _processNftTiers(tieredNfts, amount);
         _swapEthToTitanX(x28Price, MIZUCHI, deadline);
@@ -146,14 +146,14 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         _mint(msg.sender, tieredNfts.length);
     }
 
-    function mainMintWithMzi(uint8[] calldata tieredNfts) external afterMint {
+    function mainMintWithMzi(uint8[] calldata tieredNfts) external afterMint nonReentrant {
         uint256 amount = tieredNfts.length;
         uint256 mziPrice = _processNftTiers(tieredNfts, amount);
         IERC20(MIZUCHI).safeTransferFrom(msg.sender, address(this), mziPrice);
         _mint(msg.sender, tieredNfts.length);
     }
 
-    function mainMintWithX28(uint8[] calldata tieredNfts, uint256 maxAmountX28, uint256 deadline) external afterMint {
+    function mainMintWithX28(uint8[] calldata tieredNfts, uint256 maxAmountX28, uint256 deadline) external afterMint nonReentrant {
         uint256 amount = tieredNfts.length;
         IERC20(X28).safeTransferFrom(msg.sender, address(this), maxAmountX28);
         uint256 mziPrice = _processNftTiers(tieredNfts, amount);
@@ -161,7 +161,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         _mint(msg.sender, tieredNfts.length);
     }
 
-    function mainMintWithTitanX(uint8[] calldata tieredNfts, uint256 maxAmountTitanX, uint256 deadline) external afterMint {
+    function mainMintWithTitanX(uint8[] calldata tieredNfts, uint256 maxAmountTitanX, uint256 deadline) external afterMint nonReentrant {
         uint256 amount = tieredNfts.length;
         IERC20(TITANX).safeTransferFrom(msg.sender, address(this), maxAmountTitanX);
         _transformTitanXtoX28(maxAmountTitanX);
@@ -170,7 +170,7 @@ contract MizuchiNFT is ERC721A, Ownable2Step, ReentrancyGuard, ERC721Holder, IER
         _mint(msg.sender, tieredNfts.length);
     }
 
-    function mainMintWithEth(uint8[] calldata tieredNfts, uint256 maxAmountX28, uint256 deadline) external payable afterMint {
+    function mainMintWithEth(uint8[] calldata tieredNfts, uint256 maxAmountX28, uint256 deadline) external payable afterMint nonReentrant {
         uint256 amount = tieredNfts.length;
         _swapEthToTitanX(maxAmountX28, address(this), deadline);
         _transformTitanXtoX28(maxAmountX28);

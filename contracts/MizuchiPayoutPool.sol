@@ -3,12 +3,13 @@ pragma solidity ^0.8.26;
 
 import "@openzeppelin/contracts/interfaces/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "./interfaces/IMizuchiNFT.sol";
 import "./lib/constants.sol";
 
 /// @title Mizuchi Payout Pool Contract
-contract MizuchiPayoutPool is Ownable2Step {
+contract MizuchiPayoutPool is Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     // -------------------------- STATE VARIABLES -------------------------- //
@@ -80,7 +81,7 @@ contract MizuchiPayoutPool is Ownable2Step {
 
     /// @notice Claims the accumulated rewards for a single NFT.
     /// @param tokenId Token ID for which rewards are being claimed.
-    function claimRewards(uint256 tokenId) external {
+    function claimRewards(uint256 tokenId) external nonReentrant {
         (uint256 tokenData, uint32 currentCycle) = IMizuchiNFT(MIZUCHI_NFT).getPackedTokenData(tokenId, msg.sender);
         uint32 nftLastClaimed = lastClaimed[tokenId];
         uint32 nftBurnCycle = _getNftBurnCycle(tokenData);
@@ -96,7 +97,7 @@ contract MizuchiPayoutPool is Ownable2Step {
 
     /// @notice Claims the accumulated rewards for a batch of NFT tokens.
     /// @param tokenIds An array of token IDs for which rewards are being claimed.
-    function batchClaimRewards(uint256[] calldata tokenIds) external {
+    function batchClaimRewards(uint256[] calldata tokenIds) external nonReentrant {
         uint256 amount = tokenIds.length;
         if (amount == 0) revert ZeroInput();
         (uint256[] memory nftData, uint32 currentCycle) =

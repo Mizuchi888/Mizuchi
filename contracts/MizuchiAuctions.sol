@@ -4,6 +4,7 @@ pragma solidity ^0.8.26;
 import "@openzeppelin/contracts/interfaces/IERC20.sol";
 import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 import "@uniswap/v3-periphery/contracts/interfaces/ISwapRouter.sol";
 import "./interfaces/IMizuchiHoard.sol";
 import "./interfaces/IWETH9.sol";
@@ -14,7 +15,7 @@ import "./lib/Time.sol";
 import "./lib/constants.sol";
 
 /// @title Mizuchi Auctions Contract
-contract MizuchiAuctions is Ownable2Step {
+contract MizuchiAuctions is Ownable2Step, ReentrancyGuard {
     using SafeERC20 for IERC20;
 
     // -------------------------- STATE VARIABLES -------------------------- //
@@ -141,7 +142,7 @@ contract MizuchiAuctions is Ownable2Step {
 
     /// @notice Claims MZI received from an auction.
     /// @param auctionDay The day of the auction.
-    function claim(uint32 auctionDay) public {
+    function claim(uint32 auctionDay) public nonReentrant {
         address user = msg.sender;
         uint32 currentDay = _getCurrentDay();
         if (auctionDay >= currentDay) revert NotAvailable();
