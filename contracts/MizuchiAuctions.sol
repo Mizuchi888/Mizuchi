@@ -158,7 +158,7 @@ contract MizuchiAuctions is Ownable2Step, ReentrancyGuard {
 
     /// @notice Claims MZI received from multiple auctions.
     /// @param auctionDays List of auction days to claim.
-    function batchClaim(uint32[] calldata auctionDays) external {
+    function batchClaim(uint32[] calldata auctionDays) external nonReentrant {
         address user = msg.sender;
         uint32 currentDay = _getCurrentDay();
         uint256 numAuctions = auctionDays.length;
