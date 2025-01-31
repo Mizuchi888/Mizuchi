@@ -197,28 +197,23 @@ contract MizuchiBuyBurn is Ownable2Step {
         deviation = limit;
     }
 
-    /// @notice Deploys the MZI/X28 LP.
-    /// @dev Can only be called by Mizuchi contract.
-    function deployLP(uint256 initialLiquidityAmount, uint256 mziMinAmount, uint256 x28MinAmount, uint256 deadline) external onlyToken returns (address) {
-        address token0 = MIZUCHI;
-        address token1 = X28;
-        uint256 amount0Min = mziMinAmount;
-        uint256 amount1Min = x28MinAmount;
-        if (!isToken0) {
-            token0 = X28;
-            token1 = MIZUCHI;
-            amount0Min = x28MinAmount;
-            amount1Min = mziMinAmount;
-        }
-        _createPool(token0, token1);
-        _mintInitialPosition(token0, token1, initialLiquidityAmount, amount0Min, amount1Min, deadline);
-        return X28_MIZUCHI_LP;
-    }
-
     /// @notice Sets Mizuchi Payout Pool address.
     /// @dev Can only be called by Mizuchi contract.
     function setProtocolAddresses(address _mizuchiPayoutPool) external onlyToken {
         MIZUCHI_PAYOUT_POOL =  _mizuchiPayoutPool;
+    }
+
+    /// @notice Enables Mizuchi Buy, Burn & Fuel and sets required addresses.
+    /// @param x28MizuchiLp Address of the X28/MZI pair.
+    /// @param x28MizuchiLpTokenId Token ID of the Uniswap V3 X28/MZI pair NFT.
+    /// @dev Can only be called by the Mizuchi token contract.
+    function enableBuyBurn(address x28MizuchiLp, uint256 x28MizuchiLpTokenId) external onlyToken {
+        X28_MIZUCHI_LP = x28MizuchiLp;
+        LP_ID = x28MizuchiLpTokenId;
+        
+        INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
+        address currentOwner = manager.ownerOf(x28MizuchiLpTokenId);
+        manager.transferFrom(currentOwner, address(this), x28MizuchiLpTokenId);
     }
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //
@@ -308,43 +303,6 @@ contract MizuchiBuyBurn is Ownable2Step {
 
     function _calculateBPS(uint256 amount, uint16 bps) internal pure returns (uint256) {
         return amount * bps / BPS_BASE;
-    }
-
-    function _createPool(address token0, address token1) internal {
-        address poolAddress = INonfungiblePositionManager(UNISWAP_POS_MANAGER).createAndInitializePoolIfNecessary(token0, token1, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
-        IUniswapV3Pool pool = IUniswapV3Pool(poolAddress);
-
-        (uint160 sqrtPriceX96,,,,,,) = pool.slot0();
-        if (sqrtPriceX96 != INITIAL_SQRT_PRICE) revert PriceDeviation();
-
-        X28_MIZUCHI_LP = poolAddress;
-        pool.increaseObservationCardinalityNext(uint16(100));
-    }
-
-    function _mintInitialPosition(address token0, address token1, uint256 initialLiquidityAmount, uint256 amount0Min, uint256 amount1Min, uint256 deadline)
-        private
-    {
-        IERC20(X28).safeIncreaseAllowance(UNISWAP_POS_MANAGER, initialLiquidityAmount);
-        IERC20(MIZUCHI).safeIncreaseAllowance(UNISWAP_POS_MANAGER, initialLiquidityAmount);
-        INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
-
-        INonfungiblePositionManager.MintParams memory params = INonfungiblePositionManager.MintParams({
-            token0: token0,
-            token1: token1,
-            fee: POOL_FEE_1PERCENT,
-            tickLower: MIN_TICK,
-            tickUpper: MAX_TICK,
-            amount0Desired: initialLiquidityAmount,
-            amount1Desired: initialLiquidityAmount,
-            amount0Min: amount0Min,
-            amount1Min: amount1Min,
-            recipient: address(this),
-            deadline: deadline
-        });
-
-        (uint256 tokenId,,,) = manager.mint(params);
-
-        LP_ID = tokenId;
     }
 
     function _collectFees() private returns (uint256 amount0, uint256 amount1) {

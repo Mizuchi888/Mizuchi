@@ -8,6 +8,7 @@ import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import "@openzeppelin/contracts/access/Ownable2Step.sol";
 import "./interfaces/IMizuchiBuyBurn.sol";
 import "./interfaces/IMizuchiNFT.sol";
+import "./interfaces/IMizuchiInjector.sol";
 import "./interfaces/IMizuchiHoard.sol";
 import "./interfaces/IX28.sol";
 import "./lib/constants.sol";
@@ -22,10 +23,14 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
     address public MIZUCHI_NFT;
     address public MIZUCHI_BUY_BURN;
     address public MIZUCHI_HOARD;
+    address public MIZUCHI_INJECTOR;
     address public immutable LGNDX_BUY_BURN;
     address public immutable LP_DEPLOYER;
 
-    /// @notice Trading is disabled until LP is created. Enables automatically.
+    /// @notice Have tokens for LP formation been distributed.
+    bool public tokensDistributed;
+
+    /// @notice Trading is disabled until LP is created.
     bool public tradingEnabled;
 
     /// @notice After LP is deployed and mint is over 8% of the total minted MZI will be additionally minted to Auctions.
@@ -33,6 +38,9 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     /// @notice Total MZI tokens burned to date.
     uint256 public totalBurned;
+
+    /// @notice Temporary whitelisted addresses for mints and LP deployment.
+    mapping(address => bool) public deployWhitelist;
 
     // ------------------------------- EVENTS ------------------------------ //
 
@@ -42,6 +50,7 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     error MintActive();
     error ZeroAddress();
+    error ZeroInput();
     error Prohibited();
     error NoAllocation();
     error Unauthorized();
@@ -61,6 +70,8 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
         if (_lpDeployer == address(0)) revert ZeroAddress();
         LGNDX_BUY_BURN = _lgndxBuyBurn;
         LP_DEPLOYER = _lpDeployer;
+        deployWhitelist[LP_DEPLOYER] = true;
+        deployWhitelist[address(0)] = true;
     }
 
     // --------------------------- PUBLIC FUNCTIONS ------------------------ //
@@ -111,10 +122,10 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     // ----------------------- MINT MANAGEMENT FUNCTIONS -------------------- //
 
-    /// @notice Deploys main LP, distributes the funds, enables trading.
+    /// @notice Distributes the funds required for LP creation.
     /// @dev Also transforms TitanX to X28.
-    function deployLP(uint256 mziMinAmount, uint256 x28MinAmount, uint256 deadline) external onlyOwner {
-        if (tradingEnabled) revert Prohibited();
+    function distributeTokensForLps() external onlyOwner {
+        if (tokensDistributed) revert Prohibited();
         IERC20 titanX = IERC20(TITANX);
         IX28 x28 = IX28(X28);
         uint256 titanXBalance = titanX.balanceOf(address(this));
@@ -147,21 +158,31 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
             x28.safeTransfer(LP_DEPLOYER, diff);
         }
 
-        // deploy main pool
-        _mint(MIZUCHI_BUY_BURN, mainLpPool);
-        x28.safeTransfer(MIZUCHI_BUY_BURN, mainLpPool);
-        address poolAddress = IMizuchiBuyBurn(MIZUCHI_BUY_BURN).deployLP(mainLpPool, mziMinAmount, x28MinAmount, deadline);
-        IMizuchiNFT(MIZUCHI_NFT).setMizuchiX28Lp(poolAddress);
-
-        // send funds for secondary pools
-        _mint(LP_DEPLOYER, mainLpPool + secondaryLpPool);
-        x28.safeTransfer(LP_DEPLOYER, secondaryLpPool);
-
-        // distribute x28
-        x28.safeTransfer(owner(), genesisAmount);
+        _mint(LP_DEPLOYER, (mainLpPool * 2) + secondaryLpPool);
+        x28.safeTransfer(LP_DEPLOYER, mainLpPool + secondaryLpPool);
         x28.safeTransfer(LGNDX_BUY_BURN, lgndXBuyBurnAmount);
+        x28.safeTransfer(owner(), genesisAmount);
 
-        _enableTrading();
+        tokensDistributed = true;
+    }
+
+    /// @notice Connects contracts to deployed LPs and enables trading.
+    /// @param x28MizuchiLp Address of the X28/MZI pair.
+    /// @param x28MizuchiLpTokenId Token ID of the Uniswap V3 X28/MZI pair NFT.
+    /// @param titanXMizuchiLp Address of the TITANX/MZI pair.
+    /// @param titanXMizuchiLpTokenId Token ID of the Uniswap V3 TitanX/MZI pair NFT.
+    /// @dev Can only be called once.
+    function enableTrading(address x28MizuchiLp, uint256 x28MizuchiLpTokenId, address titanXMizuchiLp, uint256 titanXMizuchiLpTokenId) external onlyOwner {
+        if (!tokensDistributed || tradingEnabled) revert Prohibited();
+        if (x28MizuchiLp == address(0)) revert ZeroAddress();
+        if (titanXMizuchiLp == address(0)) revert ZeroAddress();
+        if (x28MizuchiLpTokenId == 0) revert ZeroInput();
+        if (titanXMizuchiLpTokenId == 0) revert ZeroInput();
+
+        IMizuchiBuyBurn(MIZUCHI_BUY_BURN).enableBuyBurn(x28MizuchiLp, x28MizuchiLpTokenId);
+        IMizuchiInjector(MIZUCHI_INJECTOR).enableInjector(x28MizuchiLp, titanXMizuchiLp, titanXMizuchiLpTokenId);
+        IMizuchiNFT(MIZUCHI_NFT).setMizuchiX28Lp(x28MizuchiLp);
+        tradingEnabled = true;
     }
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
@@ -171,21 +192,30 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
     /// @param _mizuchiBuyBurn The address of the Mizuchi Buy, Burn & Fuel contract.
     /// @param _mizuchiBuyBurn The address of the Mizuchi's Hoard contract.
     /// @param _mizuchiPayoutPool The address of the Mizuchi Payout Pool contract.
-    /// @dev Can only be set once and can only be called by the owner.
-    function setProtocolAddresses(address _mizuchiNft, address _mizuchiBuyBurn, address _mizuchiHoard, address _mizuchiPayoutPool, address _mizuchiAuctions) external onlyOwner {
+    /// @dev Can only be called once.
+    function setProtocolAddresses(address _mizuchiNft, address _mizuchiBuyBurn, address _mizuchiHoard, address _mizuchiPayoutPool, address _mizuchiAuctions, address _mizuchiInjector) external onlyOwner {
         if (MIZUCHI_NFT != address(0)) revert Prohibited();
         if (_mizuchiNft == address(0)) revert ZeroAddress();
         if (_mizuchiHoard == address(0)) revert ZeroAddress();
         if (_mizuchiBuyBurn == address(0)) revert ZeroAddress();
         if (_mizuchiPayoutPool == address(0)) revert ZeroAddress();
         if (_mizuchiAuctions == address(0)) revert ZeroAddress();
+        if (_mizuchiInjector == address(0)) revert ZeroAddress();
 
         MIZUCHI_NFT = _mizuchiNft;
         MIZUCHI_HOARD = _mizuchiHoard;
         MIZUCHI_BUY_BURN = _mizuchiBuyBurn;
+        MIZUCHI_INJECTOR = _mizuchiInjector;
         IMizuchiNFT(MIZUCHI_NFT).setProtocolAddresses(_mizuchiPayoutPool);
         IMizuchiBuyBurn(MIZUCHI_BUY_BURN).setProtocolAddresses(_mizuchiPayoutPool);
         IMizuchiHoard(MIZUCHI_HOARD).setProtocolAddresses(_mizuchiAuctions);
+    }
+
+    /// @notice Changes whitelist status during LP formation.
+    /// @param operator Address of the operator.
+    /// @param allowed Is operator allowed to transfer tokens.
+    function setDeployWhitelist(address operator, bool allowed) external onlyOwner {
+        deployWhitelist[operator] = allowed;
     }
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //
@@ -208,13 +238,9 @@ contract Mizuchi is ERC20, Ownable2Step, IERC165 {
 
     // -------------------------- INTERNAL FUNCTIONS ----------------------- //
 
-    function _enableTrading() internal {
-        tradingEnabled = true;
-    }
-
     function _update(address from, address to, uint256 amount) internal override {
         if (!tradingEnabled) {
-            if (from == address(0) || from == MIZUCHI_BUY_BURN) {
+            if (deployWhitelist[from]) {
                 super._update(from, to, amount);
             } else {
                 revert TradingDisabled();

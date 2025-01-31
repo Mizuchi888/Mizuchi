@@ -65,6 +65,7 @@ contract MizuchiInjector is Ownable2Step {
     error ZeroAddress();
     error InsufficientBalance();
     error InjectorInactive();
+    error Unauthorized();
     error TWAP();
 
     // ------------------------------ MODIFIERS ---------------------------- //
@@ -128,25 +129,6 @@ contract MizuchiInjector is Ownable2Step {
 
     // ----------------------- ADMINISTRATIVE FUNCTIONS -------------------- //
 
-    /// @notice Enables Mizuchi Injector and sets required addresses.
-    /// @param x28MizuchiLp Address of the X28/MZI pair.
-    /// @param titanXMizuchiLp Address of the TITANX/MZI pair.
-    /// @param lpTokenId Token ID of the Uniswap V3 TitanX/MZI pair NFT.
-    function enableInjector(address x28MizuchiLp, address titanXMizuchiLp, uint256 lpTokenId) external onlyOwner {
-        if (X28_MIZUCHI_LP != address(0)) revert Prohibited();
-        if (x28MizuchiLp == address(0)) revert ZeroAddress();
-        if (titanXMizuchiLp == address(0)) revert ZeroAddress();
-        if (lpTokenId == 0) revert ZeroInput();
-
-        X28_MIZUCHI_LP = x28MizuchiLp;
-        TITANX_MIZUCHI_LP = titanXMizuchiLp;
-        LP_ID = lpTokenId;
-        
-        INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
-        address currentOwner = manager.ownerOf(lpTokenId);
-        manager.transferFrom(currentOwner, address(this), lpTokenId);
-    }
-
     /// @notice Sets the cap per call limit applied to X28 balance.
     /// @param limit Max amount of X28 tokens to be used in a single injection (in WEI).
     /// @dev Unavailable after renouncing functions.
@@ -196,6 +178,22 @@ contract MizuchiInjector is Ownable2Step {
         if (limit == 0) revert ZeroInput();
         if (limit > BPS_BASE) revert Prohibited();
         titanXDeviation = limit;
+    }
+
+    /// @notice Enables Mizuchi Injector and sets required addresses.
+    /// @param x28MizuchiLp Address of the X28/MZI pair.
+    /// @param titanXMizuchiLp Address of the TITANX/MZI pair.
+    /// @param titanXMizuchiLpTokenId Token ID of the Uniswap V3 TitanX/MZI pair NFT.
+    /// @dev Can only be called by the Mizuchi token contract.
+    function enableInjector(address x28MizuchiLp, address titanXMizuchiLp, uint256 titanXMizuchiLpTokenId) external {
+        if (msg.sender != MIZUCHI) revert Unauthorized();
+        X28_MIZUCHI_LP = x28MizuchiLp;
+        TITANX_MIZUCHI_LP = titanXMizuchiLp;
+        LP_ID = titanXMizuchiLpTokenId;
+        
+        INonfungiblePositionManager manager = INonfungiblePositionManager(UNISWAP_POS_MANAGER);
+        address currentOwner = manager.ownerOf(titanXMizuchiLpTokenId);
+        manager.transferFrom(currentOwner, address(this), titanXMizuchiLpTokenId);
     }
 
     // ---------------------------- VIEW FUNCTIONS ------------------------- //

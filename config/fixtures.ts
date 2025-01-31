@@ -103,8 +103,8 @@ export async function deployFixture() {
 
 export async function mintStartFixture() {
     const data = await loadFixture(deployFixture);
-    const { token, owner, nft, hoard, buyburn, auctions, rewards } = data;
-    await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard, rewards, auctions);
+    const { token, owner, nft, hoard, buyburn, auctions, rewards, lpInjector } = data;
+    await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard, rewards, auctions, lpInjector);
     await time.increaseTo(MINT_START);
 
     return data;
@@ -147,9 +147,57 @@ export async function nftsMinted() {
 
 export async function lpDeployedFixture() {
     const data = await loadFixture(nftsMinted);
-    const { owner, token } = data;
+    const { lpInjector, lpDeployer, titanX, x28, token, manager, owner, user, factoryV3, buyburn } = data;
     const mainLpPool = applyPercentage(LP_POOL_SIZE, MAIN_LP_PERCENT);
-    await token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline());
+    await token.connect(owner).distributeTokensForLps();
+
+    /// DEPLOY X28/MZI LP
+    await x28.connect(lpDeployer).approve(manager, mainLpPool);
+    await token.connect(lpDeployer).approve(manager, mainLpPool);
+
+    await manager.connect(lpDeployer).createAndInitializePoolIfNecessary(x28, token, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+    await manager.connect(lpDeployer).mint({
+        token0: x28,
+        token1: token,
+        fee: POOL_FEE_1PERCENT,
+        tickLower: MIN_TICK,
+        tickUpper: MAX_TICK,
+        amount0Desired: mainLpPool,
+        amount1Desired: mainLpPool,
+        amount0Min: mainLpPool,
+        amount1Min: mainLpPool,
+        recipient: lpDeployer,
+        deadline: await getDeadline(),
+    });
+
+    /// DEPLOY TITANX/MZI LP
+    await titanX.connect(user).transfer(lpDeployer, mainLpPool);
+    await titanX.connect(lpDeployer).approve(manager, mainLpPool);
+    await token.connect(lpDeployer).approve(manager, mainLpPool);
+
+    await manager.connect(lpDeployer).createAndInitializePoolIfNecessary(token, titanX, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+    await manager.connect(lpDeployer).mint({
+        token0: token,
+        token1: titanX,
+        fee: POOL_FEE_1PERCENT,
+        tickLower: MIN_TICK,
+        tickUpper: MAX_TICK,
+        amount0Desired: mainLpPool,
+        amount1Desired: mainLpPool,
+        amount0Min: mainLpPool,
+        amount1Min: mainLpPool,
+        recipient: lpDeployer,
+        deadline: await getDeadline(),
+    });
+
+    const x28MizuchiLp = await factoryV3.getPool(x28, token, POOL_FEE_1PERCENT);
+    const titanXMizuchiLp = await factoryV3.getPool(titanX, token, POOL_FEE_1PERCENT);
+    const x28MizuchiLpTokenId = await manager.tokenOfOwnerByIndex(lpDeployer, 0);
+    const titanXMizuchiLpTokenId = await manager.tokenOfOwnerByIndex(lpDeployer, 1);
+    await manager.connect(lpDeployer).approve(buyburn, x28MizuchiLpTokenId);
+    await manager.connect(lpDeployer).approve(lpInjector, titanXMizuchiLpTokenId);
+
+    await token.connect(owner).enableTrading(x28MizuchiLp, x28MizuchiLpTokenId, titanXMizuchiLp, titanXMizuchiLpTokenId);
 
     return { ...data };
 }
