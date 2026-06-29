@@ -1,10 +1,24 @@
 import { ethers } from "hardhat";
-import { LP_POOL_SIZE, MAIN_LP_PERCENT, TIME_LIBRARY, TITANX_ADDRESS, TITANX_HOLDER, WETH_ADDRESS, X28_ADDRESS } from "../../config/constants";
+import {
+    INITIAL_SQRT_PRICE,
+    LP_POOL_SIZE,
+    MAIN_LP_PERCENT,
+    MAX_TICK,
+    MIN_TICK,
+    POOL_FEE_1PERCENT,
+    TIME_LIBRARY,
+    TITANX_ADDRESS,
+    TITANX_HOLDER,
+    UNISWAP_POS_MANAGER,
+    UNISWAP_V3_FACTORY,
+    WETH_ADDRESS,
+    X28_ADDRESS,
+} from "../../config/constants";
 import { applyPercentage, applySlippage, fundWallet, getDeadline, getQuoteExactInputSingle } from "../../config/utils";
 
 const CURRENT_TIME = Math.floor(new Date().getTime() / 1000);
 
-const ACTUAL_START = 1735750220;
+const ACTUAL_START = 1739032820;
 const MINT_END = ACTUAL_START + 86400 * 8;
 const START_TIME = CURRENT_TIME - 86400 * 10;
 console.log("SET START TO: ", START_TIME);
@@ -15,6 +29,8 @@ async function main() {
     /// Tokens
     const titanX = await ethers.getContractAt("IERC20", TITANX_ADDRESS);
     const x28 = await ethers.getContractAt("IX28", X28_ADDRESS);
+    const manager = await ethers.getContractAt("INonfungiblePositionManager", UNISWAP_POS_MANAGER);
+    const factoryV3 = await ethers.getContractAt("IUniswapV3Factory", UNISWAP_V3_FACTORY);
 
     const tokenFactory = await ethers.getContractFactory("Mizuchi");
     const token = await tokenFactory.deploy(owner, lgndxBuyBurn, lpDeployer);
@@ -47,7 +63,7 @@ async function main() {
     await titanX.connect(user).approve(x28, userX28Balance);
     await x28.connect(user).mintX28withTitanX(userX28Balance);
 
-    await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard, rewards, auctions);
+    await token.connect(owner).setProtocolAddresses(nft, buyburn, hoard, rewards, auctions, lpInjector);
 
     await ethers.provider.send("evm_setNextBlockTimestamp", [ACTUAL_START]);
 
@@ -57,9 +73,54 @@ async function main() {
     await nft.connect(user).mintWithX28(Array(3).fill(8));
     await nft.connect(user).mintWithTitanX(Array(3).fill(8));
     await nft.connect(user).mintWithTitanX([1]);
+    await token.connect(owner).distributeTokensForLps();
 
     const mainLpPool = applyPercentage(LP_POOL_SIZE, MAIN_LP_PERCENT);
-    await token.connect(owner).deployLP(mainLpPool, mainLpPool, await getDeadline());
+    await x28.connect(lpDeployer).approve(manager, mainLpPool);
+    await token.connect(lpDeployer).approve(manager, mainLpPool);
+
+    await manager.connect(lpDeployer).createAndInitializePoolIfNecessary(x28, token, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+    await manager.connect(lpDeployer).mint({
+        token0: x28,
+        token1: token,
+        fee: POOL_FEE_1PERCENT,
+        tickLower: MIN_TICK,
+        tickUpper: MAX_TICK,
+        amount0Desired: mainLpPool,
+        amount1Desired: mainLpPool,
+        amount0Min: mainLpPool,
+        amount1Min: mainLpPool,
+        recipient: lpDeployer,
+        deadline: await getDeadline(),
+    });
+
+    await titanX.connect(user).transfer(lpDeployer, mainLpPool);
+    await titanX.connect(lpDeployer).approve(manager, mainLpPool);
+    await token.connect(lpDeployer).approve(manager, mainLpPool);
+
+    await manager.connect(lpDeployer).createAndInitializePoolIfNecessary(token, titanX, POOL_FEE_1PERCENT, INITIAL_SQRT_PRICE);
+    await manager.connect(lpDeployer).mint({
+        token0: token,
+        token1: titanX,
+        fee: POOL_FEE_1PERCENT,
+        tickLower: MIN_TICK,
+        tickUpper: MAX_TICK,
+        amount0Desired: mainLpPool,
+        amount1Desired: mainLpPool,
+        amount0Min: mainLpPool,
+        amount1Min: mainLpPool,
+        recipient: lpDeployer,
+        deadline: await getDeadline(),
+    });
+
+    const x28MizuchiLp = await factoryV3.getPool(x28, token, POOL_FEE_1PERCENT);
+    const titanXMizuchiLp = await factoryV3.getPool(titanX, token, POOL_FEE_1PERCENT);
+    const x28MizuchiLpTokenId = await manager.tokenOfOwnerByIndex(lpDeployer, 0);
+    const titanXMizuchiLpTokenId = await manager.tokenOfOwnerByIndex(lpDeployer, 1);
+    await manager.connect(lpDeployer).approve(buyburn, x28MizuchiLpTokenId);
+    await manager.connect(lpDeployer).approve(lpInjector, titanXMizuchiLpTokenId);
+
+    await token.connect(owner).enableTrading(x28MizuchiLp, x28MizuchiLpTokenId, titanXMizuchiLp, titanXMizuchiLpTokenId);
 
     await ethers.provider.send("evm_setNextBlockTimestamp", [MINT_END - 300]);
     await nft.connect(user).setApprovalForAll(nft, true);
